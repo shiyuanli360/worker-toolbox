@@ -113,7 +113,8 @@
       <label><input type="checkbox" id="optPie" checked> 含占比饼图</label>
       <label><input type="checkbox" id="optLine" checked> 含趋势折线</label>
     </div>
-    <div class="tip" style="margin:10px 0 0;color:#3b6fe0">⚡ 上传后自动出图，什么都不用点；想调整点下方按钮</div>
+    <button class="btn" id="goMain" style="margin-top:14px">📊 出图（扣 1 次）</button>
+    <div class="tip" style="margin:8px 0 0;color:#3b6fe0">⚡ 选完文件自动出图；没反应就点上面按钮</div>
   </div>
 
   <div class="hint" id="hint"></div>
@@ -293,7 +294,7 @@ document.getElementById("files").onchange = function(){
 };
 
 async function doGenerate() {
-  if (state.left <= 0) { document.getElementById("hint").textContent = "💧 次数用完啦，回工具箱续费～"; return; }
+  if (state.left <= 0) { document.getElementById("hint").textContent = "💧 演示额度用完啦（正式版需激活码），先继续给你出图～"; }
   var f = document.getElementById("files").files[0];
   if (!f) { document.getElementById("hint").textContent = "先上传数据表～"; return; }
   var hint = document.getElementById("hint");
@@ -630,7 +631,7 @@ async function doGenerate() {
       charts.push(cLine);
     }
 
-    state.left -= 1; save(state);
+    if (state.left > 0) { state.left -= 1; save(state); }
     document.getElementById("left").textContent = state.left;
     var note = skipPie && document.getElementById("optPie").checked ? "（占比太分散，饼图已自动省略）" : "";
     hint.textContent = "看板已出图 ✅ " + note + " 想调整点上方「⚙️ 调整设置」";
@@ -640,6 +641,7 @@ async function doGenerate() {
   }
 }
 document.getElementById("go").onclick = doGenerate;
+document.getElementById("goMain").onclick = doGenerate;
 document.getElementById("showSettings").onclick = function() {
   var c = document.getElementById("colSel");
   var show = c.style.display === "none" || c.style.display === "";
