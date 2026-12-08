@@ -210,15 +210,17 @@ document.getElementById("go").onclick = async function() {
     fullData = data.map(function(r){ return r.slice(); });
     var board = document.getElementById("board");
     var dateStr = new Date().toLocaleDateString("zh-CN");
+    var metricName = header[valIdx] || "数值";
+    var aggLabel = aggMode === "sum" ? "求和" : (aggMode === "count" ? "计数" : "平均");
 
     var html = '';
     var boardTitle = document.getElementById("fTitle").value.trim() || ("数据看板 · " + (header[groupIdx] || "分析"));
-    html += '<div class="board-head" style="border-color:' + T.main + '"><div class="t" style="color:' + T.main + '">' + esc(boardTitle) + '</div><div class="d">' + dateStr + ' · 共 ' + data.length + ' 条数据 · 分组 ' + dims.length + ' 项</div></div>';
+    html += '<div class="board-head" style="border-color:' + T.main + '"><div class="t" style="color:' + T.main + '">' + esc(boardTitle) + '</div><div class="d">' + dateStr + ' · 按「' + esc(header[groupIdx] || "第一列") + '」分组 · 对「' + esc(metricName) + '」' + aggLabel + ' · 共 ' + data.length + ' 条</div></div>';
     html += '<div class="kpi-row">';
     html += kpi(T.kpi[0], "数据总量", data.length + " 条");
-    html += kpi(T.kpi[1], "总和", fmt(sum));
-    html += kpi(T.kpi[2], "最大值", fmt(max));
-    html += kpi(T.kpi[3], "平均值", fmt(avg));
+    html += kpi(T.kpi[1], metricName + "总和", fmt(sum));
+    html += kpi(T.kpi[2], metricName + "最大", fmt(max));
+    html += kpi(T.kpi[3], metricName + "平均", fmt(avg));
     html += '</div>';
     html += '<div class="chart-box"><div class="ct">📊 ' + esc(header[mainCol]) + ' 对比</div><div class="chart" id="cBar"></div></div>';
     if (document.getElementById("optPie").checked)
