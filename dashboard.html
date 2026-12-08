@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📊 数据看板生成器</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; background: linear-gradient(135deg, #eef2f9, #dde6f5); min-height: 100vh; margin: 0; padding: 14px; }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .bar a { color: #3b6fe0; text-decoration: none; font-size: 13px; }
+  .quota { font-size: 13px; color: #555; } .quota b { color: #3b6fe0; }
+  .card { background: #fff; border-radius: 18px; padding: 20px; margin-bottom: 14px; box-shadow: 0 8px 30px rgba(60,90,180,.10); }
+  .card h2 { margin: 0 0 6px; font-size: 17px; }
+  .card .tip { font-size: 12px; color: #999; margin-bottom: 12px; }
+  .drop { border: 2px dashed #b8c8e8; border-radius: 14px; padding: 26px 12px; text-align: center; color: #668; font-size: 14px; cursor: pointer; background: #f8faff; transition: all .15s; }
+  .drop:hover { border-color: #3b6fe0; background: #eef4ff; }
+  .drop .big { font-size: 34px; }
+  .theme-row { display: flex; gap: 10px; margin: 14px 0 6px; }
+  .theme { flex: 1; text-align: center; padding: 10px 4px; border-radius: 12px; border: 2px solid #eee; cursor: pointer; font-size: 13px; transition: all .15s; }
+  .theme.on { border-color: #3b6fe0; background: #eef4ff; font-weight: 600; }
+  .theme .dot { width: 26px; height: 26px; border-radius: 50%; margin: 0 auto 4px; }
+  .opts { display: flex; gap: 14px; font-size: 13px; color: #555; justify-content: center; margin: 10px 0 4px; }
+  .btn { display: block; width: 100%; padding: 14px; border: none; border-radius: 999px; background: linear-gradient(90deg, #3b6fe0, #5b8cf0); color: #fff; font-size: 17px; font-weight: 600; cursor: pointer; margin-top: 10px; letter-spacing: 1px; }
+  .btn:active { transform: scale(.98); }
+  .btn.alt { background: linear-gradient(90deg, #ff8f00, #ffa726); }
+  .hint { text-align: center; font-size: 12px; color: #888; margin: 8px 0; min-height: 15px; }
+  /* ===== 看板预览 ===== */
+  #boardWrap { display: none; }
+  #board { background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 36px rgba(0,0,0,.12); padding: 22px 18px; }
+  .board-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 12px; border-bottom: 3px solid; margin-bottom: 14px; }
+  .board-head .t { font-size: 20px; font-weight: 700; }
+  .board-head .d { font-size: 12px; color: #999; }
+  .kpi-row { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .kpi { flex: 1; min-width: 100px; border-radius: 14px; padding: 14px 12px; color: #fff; text-align: center; }
+  .kpi .v { font-size: 22px; font-weight: 700; }
+  .kpi .l { font-size: 12px; opacity: .9; margin-top: 2px; }
+  .chart-box { margin-bottom: 14px; border-radius: 14px; background: #fafbff; padding: 8px; }
+  .chart-box .ct { font-size: 13px; font-weight: 600; color: #556; padding: 4px 8px 0; }
+  .chart { width: 100%; height: 260px; }
+  .dtable { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+  .dtable th { text-align: left; padding: 7px 8px; color: #fff; }
+  .dtable td { padding: 6px 8px; border-bottom: 1px solid #eee; color: #444; }
+  .dtable tr:last-child td { border-bottom: none; }
+  .more { font-size: 11px; color: #999; text-align: center; padding: 8px 0 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar"><a href="index.html">← 工具箱</a><div class="quota">剩余次数：<b id="left">0</b></div></div>
+
+  <div class="card">
+    <h2>📊 数据看板生成器</h2>
+    <div class="tip">上传 Excel/CSV，自动识别数据，一键生成整页专业看板，导出长图发群里交差</div>
+    <div class="drop" id="dropBox">
+      <div class="big">📁</div>
+      点这里上传数据表（.xlsx / .csv）<br>
+      <span style="font-size:12px">第一列做分类，其余列做数值，自动出图</span>
+      <input type="file" id="files" accept=".xlsx,.xls,.csv" style="display:none">
+    </div>
+    <div id="fileName" style="font-size:13px;color:#3b6fe0;margin-top:8px;text-align:center"></div>
+    <div class="theme-row">
+      <div class="theme on" data-t="blue" onclick="pickTheme(this)"><div class="dot" style="background:#3b6fe0"></div>科技蓝</div>
+      <div class="theme" data-t="green" onclick="pickTheme(this)"><div class="dot" style="background:#1e8e7e"></div>商务绿</div>
+      <div class="theme" data-t="dark" onclick="pickTheme(this)"><div class="dot" style="background:#2f353d"></div>暗黑</div>
+      <div class="theme" data-t="orange" onclick="pickTheme(this)"><div class="dot" style="background:#ff8f00"></div>活力橙</div>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="optPie" checked> 含占比饼图</label>
+      <label><input type="checkbox" id="optLine" checked> 含趋势折线</label>
+    </div>
+    <button class="btn" id="go">🚀 一键生成看板（扣 1 次）</button>
+  </div>
+
+  <div class="hint" id="hint"></div>
+
+  <div id="boardWrap">
+    <div id="board"></div>
+    <button class="btn alt" id="shot" style="margin-top:10px">🖼️ 导出看板长图</button>
+  </div>
+</div>
+
+<script src="libs/xlsx.full.min.js"></script>
+<script src="libs/echarts.min.js"></script>
+<script src="libs/html2canvas.min.js"></script>
+<script>
+var CODES = { "LAODA100": 100, "TEST10": 10 };
+var KEY = "toolbox_v1";
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e) { return {}; } }
+function save(s) { localStorage.setItem(KEY, JSON.stringify(s)); }
+var state = load();
+document.getElementById("left").textContent = state.left || 0;
+
+var THEMES = {
+  blue:   { main: "#3b6fe0", light: "#eef4ff", grad: ["#3b6fe0","#5b8cf0","#7ba4f5","#9dbcf8"], kpi: ["#3b6fe0","#5b8cf0","#1e8e7e","#ff8f00"] },
+  green:  { main: "#1e8e7e", light: "#e7f6f3", grad: ["#1e8e7e","#26a69a","#4db6ac","#80cbc4"], kpi: ["#1e8e7e","#26a69a","#3b6fe0","#ff8f00"] },
+  dark:   { main: "#23272e", light: "#2f353d", grad: ["#3b6fe0","#26a69a","#ff8f00","#e74c3c"], kpi: ["#3b6fe0","#26a69a","#ff8f00","#9b59b6"] },
+  orange: { main: "#ff8f00", light: "#fff4e5", grad: ["#ff8f00","#ffa726","#ffb74d","#ffcc80"], kpi: ["#ff8f00","#3b6fe0","#1e8e7e","#e74c3c"] }
+};
+var curTheme = "blue";
+var charts = [];
+
+function pickTheme(el) {
+  document.querySelectorAll(".theme").forEach(function(t){ t.classList.remove("on"); });
+  el.classList.add("on");
+  curTheme = el.getAttribute("data-t");
+}
+document.getElementById("dropBox").onclick = function(){ document.getElementById("files").click(); };
+document.getElementById("files").onchange = function(){
+  var f = this.files[0];
+  document.getElementById("fileName").textContent = f ? "已选择：" + f.name : "";
+};
+
+document.getElementById("go").onclick = async function() {
+  if (state.left <= 0) { document.getElementById("hint").textContent = "💧 次数用完啦，回工具箱续费～"; return; }
+  var f = document.getElementById("files").files[0];
+  if (!f) { document.getElementById("hint").textContent = "先上传数据表～"; return; }
+  var hint = document.getElementById("hint");
+  hint.textContent = "生成中…";
+  try {
+    var buf = await f.arrayBuffer();
+    var wb = XLSX.read(buf);
+    var ws = wb.Sheets[wb.SheetNames[0]];
+    var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+    if (rows.length < 2) { hint.textContent = "❌ 数据太少"; return; }
+    var header = rows[0].map(String);
+    var data = rows.slice(1).filter(function(r){ return r.some(function(c){ return String(c).trim() !== ""; }); });
+    if (!data.length) { hint.textContent = "❌ 没有数据行"; return; }
+
+    // 识别：第一列维度，其余列取数字占比高的
+    var dims = data.map(function(r){ return String(r[0]).trim() || "（空）"; });
+    var numCols = [];
+    for (var c = 1; c < header.length; c++) {
+      var nums = 0, tot = 0;
+      data.forEach(function(r){
+        if (String(r[c]).trim() !== "") { tot++; if (!isNaN(parseFloat(r[c]))) nums++; }
+      });
+      if (tot && nums / tot >= 0.6) numCols.push(c);
+    }
+    if (!numCols.length) { hint.textContent = "❌ 没找到数值列，数据要像「名称,数值」这样"; return; }
+    var mainCol = numCols[0];
+    var vals = data.map(function(r){ return parseFloat(r[mainCol]) || 0; });
+
+    // KPI
+    var sum = vals.reduce(function(a,b){return a+b;},0);
+    var max = Math.max.apply(null, vals);
+    var min = Math.min.apply(null, vals);
+    var avg = Math.round(sum / vals.length * 10) / 10;
+
+    var T = THEMES[curTheme];
+    var board = document.getElementById("board");
+    var dateStr = new Date().toLocaleDateString("zh-CN");
+
+    var html = '';
+    html += '<div class="board-head" style="border-color:' + T.main + '"><div class="t" style="color:' + T.main + '">数据看板 · ' + esc(header[0] || "分析") + '</div><div class="d">' + dateStr + ' · 共 ' + data.length + ' 条数据</div></div>';
+    html += '<div class="kpi-row">';
+    html += kpi(T.kpi[0], "数据总量", data.length + " 条");
+    html += kpi(T.kpi[1], "总和", fmt(sum));
+    html += kpi(T.kpi[2], "最大值", fmt(max));
+    html += kpi(T.kpi[3], "平均值", fmt(avg));
+    html += '</div>';
+    html += '<div class="chart-box"><div class="ct">📊 ' + esc(header[mainCol]) + ' 对比</div><div class="chart" id="cBar"></div></div>';
+    if (document.getElementById("optPie").checked)
+      html += '<div class="chart-box"><div class="ct">🥧 占比分布（前 8 项）</div><div class="chart" id="cPie"></div></div>';
+    if (document.getElementById("optLine").checked)
+      html += '<div class="chart-box"><div class="ct">📈 变化趋势</div><div class="chart" id="cLine"></div></div>';
+    html += '<div class="chart-box"><div class="ct">📋 数据明细（前 8 行）</div><table class="dtable"><thead><tr style="background:' + T.main + '">';
+    header.forEach(function(h){ html += '<th>' + esc(h) + '</th>'; });
+    html += '</tr></thead><tbody>';
+    data.slice(0, 8).forEach(function(r){
+      html += '<tr>';
+      for (var i = 0; i < header.length; i++) html += '<td>' + esc(String(r[i] === undefined ? "" : r[i])) + '</td>';
+      html += '</tr>';
+    });
+    html += '</tbody></table><div class="more">… 共 ' + data.length + ' 行，仅展示前 8 行</div></div>';
+
+    board.innerHTML = html;
+    document.getElementById("boardWrap").style.display = "block";
+
+    // 图表
+    charts.forEach(function(c){ c.dispose(); });
+    charts = [];
+    var topDims = dims.slice(0, 20), topVals = vals.slice(0, 20);
+    var colorArr = T.grad;
+
+    var cBar = echarts.init(document.getElementById("cBar"));
+    cBar.setOption({ grid: { left: 8, right: 8, top: 26, bottom: 8, containLabel: true }, tooltip: {}, xAxis: { type: "category", data: topDims, axisLabel: { interval: 0, rotate: 24, fontSize: 10 } }, yAxis: { type: "value" }, series: [{ type: "bar", data: topVals, itemStyle: { color: T.main, borderRadius: [5,5,0,0] }, barMaxWidth: 26 }] });
+    charts.push(cBar);
+
+    if (document.getElementById("optPie").checked) {
+      var pieData = dims.map(function(d, i){ return { name: d, value: vals[i] }; }).sort(function(a,b){ return b.value - a.value; }).slice(0, 8);
+      var cPie = echarts.init(document.getElementById("cPie"));
+      cPie.setOption({ tooltip: { trigger: "item" }, legend: { bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10 } }, series: [{ type: "pie", radius: ["32%", "62%"], center: ["50%", "44%"], data: pieData, label: { fontSize: 10 }, color: colorArr }] });
+      charts.push(cPie);
+    }
+
+    if (document.getElementById("optLine").checked) {
+      var cLine = echarts.init(document.getElementById("cLine"));
+      cLine.setOption({ grid: { left: 8, right: 8, top: 26, bottom: 8, containLabel: true }, tooltip: { trigger: "axis" }, xAxis: { type: "category", data: topDims, axisLabel: { interval: 0, rotate: 24, fontSize: 10 } }, yAxis: { type: "value" }, series: [{ type: "line", data: topVals, smooth: true, areaStyle: { opacity: .12 }, itemStyle: { color: T.main }, lineStyle: { width: 3 } }] });
+      charts.push(cLine);
+    }
+
+    state.left -= 1; save(state);
+    document.getElementById("left").textContent = state.left;
+    hint.textContent = "看板生成成功 ✅ 可导出长图";
+  } catch (e) {
+    hint.textContent = "❌ " + e.message;
+  }
+};
+
+function kpi(color, label, value) {
+  return '<div class="kpi" style="background:' + color + '"><div class="v">' + value + '</div><div class="l">' + label + '</div></div>';
+}
+function fmt(n) {
+  if (Math.abs(n) >= 10000) return (n / 10000).toFixed(1) + "万";
+  return String(Math.round(n * 100) / 100);
+}
+function esc(s) { return String(s).replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+document.getElementById("shot").onclick = function() {
+  var b = document.getElementById("board");
+  b.style.width = "560px";
+  html2canvas(b, { scale: 2, useCORS: true, backgroundColor: "#ffffff" }).then(function(c) {
+    b.style.width = "";
+    var img = document.getElementById("shotImg");
+    if (!img) {
+      img = document.createElement("img");
+      img.id = "shotImg";
+      img.style.cssText = "max-width:100%;border-radius:14px;margin-top:10px;box-shadow:0 6px 20px rgba(0,0,0,.15)";
+      document.getElementById("boardWrap").appendChild(img);
+      var tip = document.createElement("div");
+      tip.style.cssText = "font-size:12px;color:#888;text-align:center;margin:6px 0";
+      tip.textContent = "👆 长按长图，选「保存图片」发群里交差";
+      document.getElementById("boardWrap").appendChild(tip);
+    }
+    img.src = c.toDataURL("image/png");
+    document.getElementById("hint").textContent = "长图已生成 ✅ 长按保存";
+  });
+};
+</script>
+</body>
+</html>
