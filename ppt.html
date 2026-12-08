@@ -95,7 +95,7 @@ document.getElementById("go").onclick = function() {
     pptx.writeFile({ fileName: title + ".pptx" });
     state.left -= 1; save(state);
     document.getElementById("left").textContent = state.left;
-    document.getElementById("hint").textContent = "生成成功 ✅ 已开始下载 .pptx 文件";
+    document.getElementById("hint").textContent = "生成成功 ✅ 若手机没弹出下载，请用系统浏览器打开本页再试一次";
   } catch (e) {
     document.getElementById("hint").textContent = "❌ 出错了：" + e.message;
   }
