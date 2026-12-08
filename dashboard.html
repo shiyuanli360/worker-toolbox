@@ -26,12 +26,18 @@
   .btn:active { transform: scale(.98); }
   .btn.alt { background: linear-gradient(90deg, #ff8f00, #ffa726); }
   .hint { text-align: center; font-size: 12px; color: #888; margin: 8px 0; min-height: 15px; }
+  .ctl-label { display: block; font-size: 12px; color: #555; margin: 8px 0 2px; }
+  .ctl { width: 100%; padding: 9px; border: 2px solid #eee; border-radius: 10px; font-size: 14px; margin: 2px 0; background: #fff; }
+  .ctl:focus { border-color: #3b6fe0; outline: none; }
+  .frow { display: flex; gap: 8px; }
+  .frow .ctl { flex: 1; }
   /* ===== 看板预览 ===== */
   #boardWrap { display: none; }
   #board { background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 36px rgba(0,0,0,.12); padding: 22px 18px; }
-  .board-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 12px; border-bottom: 3px solid; margin-bottom: 14px; }
+  .board-head { padding-bottom: 12px; border-bottom: 3px solid; margin-bottom: 14px; }
   .board-head .t { font-size: 20px; font-weight: 700; }
-  .board-head .d { font-size: 12px; color: #999; }
+  .board-head .d { font-size: 12px; color: #999; margin-top: 4px; }
+  .filters-note { font-size: 12px; color: #999; margin: -8px 0 10px; }
   .kpi-row { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
   .kpi { flex: 1; min-width: 100px; border-radius: 14px; padding: 14px 12px; color: #fff; text-align: center; }
   .kpi .v { font-size: 22px; font-weight: 700; }
@@ -39,13 +45,13 @@
   .chart-box { margin-bottom: 14px; border-radius: 14px; background: #fafbff; padding: 8px; }
   .chart-box .ct { font-size: 13px; font-weight: 600; color: #556; padding: 4px 8px 0; }
   .chart { width: 100%; height: 260px; }
+  .scroll { max-height: 280px; overflow-y: auto; border-radius: 8px; }
+  .scroll thead th { position: sticky; top: 0; z-index: 2; }
   .dtable { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
   .dtable th { text-align: left; padding: 7px 8px; color: #fff; }
   .dtable td { padding: 6px 8px; border-bottom: 1px solid #eee; color: #444; }
   .dtable tr:last-child td { border-bottom: none; }
   .more { font-size: 11px; color: #999; text-align: center; padding: 8px 0 2px; }
-  .scroll { max-height: 280px; overflow-y: auto; border-radius: 8px; }
-  .scroll thead th { position: sticky; top: 0; z-index: 2; }
 </style>
 </head>
 <body>
@@ -54,11 +60,11 @@
 
   <div class="card">
     <h2>📊 数据看板生成器</h2>
-    <div class="tip">上传 Excel/CSV，自动识别数据，一键生成整页专业看板，导出长图发群里交差</div>
+    <div class="tip">上传 Excel/CSV → 选列 → 加筛选 → 一键出整页专业看板，导出长图交差</div>
     <div class="drop" id="dropBox">
       <div class="big">📁</div>
       点这里上传数据表（.xlsx / .csv）<br>
-      <span style="font-size:12px">第一列做分类，其余列做数值，自动出图</span>
+      <span style="font-size:12px">表里最好有一列日期（如 2024/4/2），趋势和筛选都靠它</span>
       <input type="file" id="files" accept=".xlsx,.xls,.csv" style="display:none">
     </div>
     <div id="fileName" style="font-size:13px;color:#3b6fe0;margin-top:8px;text-align:center"></div>
@@ -68,27 +74,42 @@
       <div class="theme" data-t="dark" onclick="pickTheme(this)"><div class="dot" style="background:#2f353d"></div>暗黑</div>
       <div class="theme" data-t="orange" onclick="pickTheme(this)"><div class="dot" style="background:#ff8f00"></div>活力橙</div>
     </div>
-    <div class="opts">
-      <label><input type="checkbox" id="optPie" checked> 含占比饼图</label>
-      <label><input type="checkbox" id="optLine" checked> 含趋势折线</label>
-    </div>
+
     <div id="colSel" style="display:none;margin-top:10px;text-align:left">
-      <label style="font-size:12px;color:#555">看板标题（可自己改）</label>
-      <input id="fTitle" style="width:100%;padding:9px;border:2px solid #eee;border-radius:10px;font-size:14px;margin:4px 0;box-sizing:border-box" placeholder="数据看板">
-      <label style="font-size:12px;color:#555">按哪列分组（横轴）</label>
-      <select id="selDim" style="width:100%;padding:9px;border:2px solid #eee;border-radius:10px;font-size:14px;margin:4px 0"></select>
-      <label style="font-size:12px;color:#555">对哪列统计（数值）</label>
-      <select id="selVal" style="width:100%;padding:9px;border:2px solid #eee;border-radius:10px;font-size:14px;margin:4px 0"></select>
-      <label style="font-size:12px;color:#555">统计方式</label>
-      <select id="selAgg" style="width:100%;padding:9px;border:2px solid #eee;border-radius:10px;font-size:14px;margin:4px 0">
+      <label class="ctl-label">看板标题（可自己改）</label>
+      <input id="fTitle" class="ctl" placeholder="数据看板">
+      <label class="ctl-label">按哪列分组（横轴）</label>
+      <select id="selDim" class="ctl"></select>
+      <label class="ctl-label">对哪列统计（数值）</label>
+      <select id="selVal" class="ctl"></select>
+      <label class="ctl-label">统计方式</label>
+      <select id="selAgg" class="ctl">
         <option value="sum">求和（总数）</option>
         <option value="count">计数（有几条）</option>
         <option value="avg">平均</option>
       </select>
+      <label class="ctl-label">哪列是时间（趋势图 & 日期筛选用它）</label>
+      <select id="selTime" class="ctl"></select>
+      <label class="ctl-label">🔍 关键词搜索（可留空，只统计包含关键词的行）</label>
+      <input id="fSearch" class="ctl" placeholder="如：M码 / 某款号">
+      <label class="ctl-label">分组内筛选（可留空=全部）</label>
+      <select id="selFilter" class="ctl"><option value="">全部</option></select>
+      <label class="ctl-label">📅 日期范围（对时间列生效，可留空）</label>
+      <div class="frow">
+        <input id="fDate1" class="ctl" placeholder="开始 如 2024/4/1">
+        <input id="fDate2" class="ctl" placeholder="结束 如 2024/4/30">
+      </div>
+      <label class="ctl-label">表头改名（逗号分隔按列顺序，不想改就留着）</label>
+      <textarea id="fHeader" class="ctl" rows="2" style="resize:vertical"></textarea>
       <div style="font-size:13px;color:#555;margin-top:8px;line-height:2">
         <label><input type="checkbox" id="optMonth"> 日期按月份合并（2024/4/2 → 2024年4月）</label><br>
         <label><input type="checkbox" id="optSort"> 按数值从大到小排序</label>
       </div>
+    </div>
+
+    <div class="opts">
+      <label><input type="checkbox" id="optPie" checked> 含占比饼图</label>
+      <label><input type="checkbox" id="optLine" checked> 含趋势折线</label>
     </div>
     <button class="btn" id="go">🚀 一键生成看板（扣 1 次）</button>
   </div>
@@ -114,10 +135,10 @@ var state = load();
 document.getElementById("left").textContent = state.left || 0;
 
 var THEMES = {
-  blue:   { main: "#3b6fe0", light: "#eef4ff", grad: ["#3b6fe0","#5b8cf0","#7ba4f5","#9dbcf8"], kpi: ["#3b6fe0","#5b8cf0","#1e8e7e","#ff8f00"] },
-  green:  { main: "#1e8e7e", light: "#e7f6f3", grad: ["#1e8e7e","#26a69a","#4db6ac","#80cbc4"], kpi: ["#1e8e7e","#26a69a","#3b6fe0","#ff8f00"] },
-  dark:   { main: "#23272e", light: "#2f353d", grad: ["#3b6fe0","#26a69a","#ff8f00","#e74c3c"], kpi: ["#3b6fe0","#26a69a","#ff8f00","#9b59b6"] },
-  orange: { main: "#ff8f00", light: "#fff4e5", grad: ["#ff8f00","#ffa726","#ffb74d","#ffcc80"], kpi: ["#ff8f00","#3b6fe0","#1e8e7e","#e74c3c"] }
+  blue:   { main: "#3b6fe0", light: "#eef4ff", grad: ["#3b6fe0","#5b8cf0","#7ba4f5","#9dbcf8","#26a69a","#ff8f00"], kpi: ["#3b6fe0","#5b8cf0","#1e8e7e","#ff8f00"] },
+  green:  { main: "#1e8e7e", light: "#e7f6f3", grad: ["#1e8e7e","#26a69a","#4db6ac","#80cbc4","#3b6fe0","#ff8f00"], kpi: ["#1e8e7e","#26a69a","#3b6fe0","#ff8f00"] },
+  dark:   { main: "#23272e", light: "#2f353d", grad: ["#3b6fe0","#26a69a","#ff8f00","#e74c3c","#9b59b6","#f39c12"], kpi: ["#3b6fe0","#26a69a","#ff8f00","#9b59b6"] },
+  orange: { main: "#ff8f00", light: "#fff4e5", grad: ["#ff8f00","#ffa726","#ffb74d","#ffcc80","#3b6fe0","#26a69a"], kpi: ["#ff8f00","#3b6fe0","#1e8e7e","#e74c3c"] }
 };
 var curTheme = "blue";
 var charts = [];
@@ -128,6 +149,46 @@ function pickTheme(el) {
   el.classList.add("on");
   curTheme = el.getAttribute("data-t");
 }
+
+function d2n(s) {
+  var m = String(s).match(/(\d{4})[\/.\-年](\d{1,2})[\/.\-日]?(\d{0,2})/);
+  return m ? (+m[1]) * 10000 + (+m[2]) * 100 + (+m[3] || 0) : null;
+}
+function normDate(k) {
+  var m = String(k).match(/(\d{4})[\/.\-年](\d{1,2})/);
+  return m ? (m[1] + "年" + parseInt(m[2]) + "月") : String(k);
+}
+function detectTimeCol(header, data) {
+  var best = -1, bestRatio = 0;
+  for (var c = 0; c < header.length; c++) {
+    var hit = 0, tot = 0;
+    for (var r = 0; r < Math.min(data.length, 30); r++) {
+      var v = String(data[r][c] === undefined ? "" : data[r][c]);
+      if (v.trim()) { tot++; if (d2n(v) !== null) hit++; }
+    }
+    if (tot && hit / tot >= 0.5 && hit / tot > bestRatio) { best = c; bestRatio = hit / tot; }
+  }
+  return best;
+}
+function isTimeDim(dims) {
+  var joined = dims.slice(0, 10).join(" ");
+  if (/(年|月|日|周|季|期|week|month|year|date|Q[1-4])/i.test(joined)) return true;
+  var hit = 0;
+  dims.slice(0, 10).forEach(function(d) {
+    var s = String(d);
+    if (/^\d{4}[-/.年]/.test(s) || /^\d{1,2}月/.test(s) || /^Q[1-4]/.test(s)) hit++;
+  });
+  return hit >= 2;
+}
+function fmt(n) {
+  if (Math.abs(n) >= 10000) return (n / 10000).toFixed(1) + "万";
+  return String(Math.round(n * 100) / 100);
+}
+function esc(s) { return String(s).replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function kpi(color, label, value) {
+  return '<div class="kpi" style="background:' + color + '"><div class="v">' + value + '</div><div class="l">' + label + '</div></div>';
+}
+
 document.getElementById("dropBox").onclick = function(){ document.getElementById("files").click(); };
 document.getElementById("files").onchange = function(){
   var f = this.files[0];
@@ -150,7 +211,16 @@ document.getElementById("go").onclick = async function() {
     var data = rows.slice(1).filter(function(r){ return r.some(function(c){ return String(c).trim() !== ""; }); });
     if (!data.length) { hint.textContent = "❌ 没有数据行"; return; }
 
-    // 扫描全表识别数值列（数字占比高的列），供默认选择
+    // 表头自定义（逗号分隔），空名用 列N 占位
+    var fh = document.getElementById("fHeader").value.trim();
+    if (fh) {
+      var hparts = fh.split(/[,，]/);
+      header = header.map(function(h, i){ var n = hparts[i]; return (n !== undefined && n.trim() !== "") ? n.trim() : (h || ("列" + (i + 1))); });
+    } else {
+      header = header.map(function(h, i){ return h || ("列" + (i + 1)); });
+    }
+
+    // 数值列识别
     var numCols = [];
     for (var c = 0; c < header.length; c++) {
       var nums = 0, tot = 0;
@@ -159,26 +229,72 @@ document.getElementById("go").onclick = async function() {
       });
       if (tot && nums / tot >= 0.5) numCols.push(c);
     }
-    // 填充「分组列 / 数值列」选择器
+
+    // 填充下拉
     var dimSel = document.getElementById("selDim");
     var valSel = document.getElementById("selVal");
-    dimSel.innerHTML = ""; valSel.innerHTML = "";
+    var timeSel = document.getElementById("selTime");
+    var filterSel = document.getElementById("selFilter");
+    dimSel.innerHTML = ""; valSel.innerHTML = ""; timeSel.innerHTML = "";
     header.forEach(function(h, i) {
-      var label = h || ("列" + (i + 1));
-      dimSel.add(new Option(label, i));
-      valSel.add(new Option(label, i));
+      dimSel.add(new Option(h, i));
+      valSel.add(new Option(h, i));
     });
+    timeSel.add(new Option("自动检测", "-1"));
+    header.forEach(function(h, i) { timeSel.add(new Option(h, String(i))); });
     dimSel.value = "0";
     if (numCols.length) valSel.value = String(numCols[0]);
+    // 分组筛选下拉：分组列唯一值
+    var g0 = parseInt(dimSel.value);
+    var uniq = [];
+    data.forEach(function(r){
+      var k = String(r[g0] === undefined ? "" : r[g0]).trim();
+      if (k && uniq.indexOf(k) < 0) uniq.push(k);
+    });
+    filterSel.innerHTML = '<option value="">全部</option>';
+    uniq.slice(0, 200).forEach(function(k){ filterSel.add(new Option(k, k)); });
     document.getElementById("colSel").style.display = "block";
-    // 按用户选择分组求和（透视聚合，杂表也能出图）
+
+    // 时间列确定
+    var timeCol = parseInt(timeSel.value);
+    if (isNaN(timeCol) || timeCol < 0) timeCol = detectTimeCol(header, data);
+    var needLine = document.getElementById("optLine").checked;
+    if (timeCol < 0 && needLine) {
+      hint.textContent = "⚠️ 没找到日期列！请在上方「哪列是时间」里指定，或确认表里有 2024/4/2 这种日期列（不想画趋势就取消勾选）";
+      return;
+    }
+
+    // 数据过滤：关键词 + 分组筛选 + 日期范围
+    var kw = document.getElementById("fSearch").value.trim().toLowerCase();
+    var fv = document.getElementById("filterSel").value;
+    var d1 = document.getElementById("fDate1").value.trim();
+    var d2 = document.getElementById("fDate2").value.trim();
+    var n1 = d1 ? d2n(d1) : null, n2 = d2 ? d2n(d2) : null;
+    var data2 = data.filter(function(r){
+      if (kw) {
+        var hit = false;
+        for (var i = 0; i < r.length; i++) { if (String(r[i]).toLowerCase().indexOf(kw) >= 0) { hit = true; break; } }
+        if (!hit) return false;
+      }
+      if (fv && String(r[g0]).trim() !== fv) return false;
+      if (n1 !== null || n2 !== null) {
+        var dn = timeCol >= 0 ? d2n(r[timeCol]) : null;
+        if (dn === null) return false;
+        if (n1 !== null && dn < n1) return false;
+        if (n2 !== null && dn > n2) return false;
+      }
+      return true;
+    });
+    if (!data2.length) { hint.textContent = "❌ 筛选后没有数据，把筛选条件放宽点～"; return; }
+
+    // 聚合
     var groupIdx = parseInt(dimSel.value);
     var valIdx = parseInt(valSel.value);
-    if (isNaN(valIdx)) { hint.textContent = "❌ 请在上方选一个「对哪列求和」"; return; }
+    if (isNaN(valIdx)) { hint.textContent = "❌ 请选一个「对哪列统计」"; return; }
     var aggMode = document.getElementById("selAgg").value;
     var useMonth = document.getElementById("optMonth").checked;
     var agg = {}, order = [];
-    data.forEach(function(r){
+    data2.forEach(function(r){
       var raw = String(r[groupIdx] === undefined ? "" : r[groupIdx]).trim() || "（空）";
       var k = useMonth ? normDate(raw) : raw;
       var v = parseFloat(r[valIdx]) || 0;
@@ -199,39 +315,58 @@ document.getElementById("go").onclick = async function() {
     }
     var mainCol = valIdx;
 
+    // 饼图"其他"占比判断：>40% 自动跳过饼图
+    var pieSorted = dims.map(function(d, i){ return { name: d, value: vals[i] }; }).sort(function(a, b){ return b.value - a.value; });
+    var P = 6;
+    var pieRest = 0;
+    pieSorted.slice(P).forEach(function(x){ pieRest += x.value; });
+    var totalSum = vals.reduce(function(a, b){ return a + b; }, 0);
+    var restRatio = totalSum > 0 ? pieRest / totalSum : 1;
+    var skipPie = restRatio > 0.4;
+    var showPie = document.getElementById("optPie").checked && !skipPie;
+
     // KPI
     var sum = vals.reduce(function(a,b){return a+b;},0);
     var max = Math.max.apply(null, vals);
     var min = Math.min.apply(null, vals);
     var avg = Math.round(sum / vals.length * 10) / 10;
-
-    var T = THEMES[curTheme];
-    fullHeader = header.slice();
-    fullData = data.map(function(r){ return r.slice(); });
-    var board = document.getElementById("board");
-    var dateStr = new Date().toLocaleDateString("zh-CN");
     var metricName = header[valIdx] || "数值";
     var aggLabel = aggMode === "sum" ? "求和" : (aggMode === "count" ? "计数" : "平均");
 
+    var T = THEMES[curTheme];
+    var board = document.getElementById("board");
+    var dateStr = new Date().toLocaleDateString("zh-CN");
+
+    // 看板 HTML
     var html = '';
-    var boardTitle = document.getElementById("fTitle").value.trim() || ("数据看板 · " + (header[groupIdx] || "分析"));
-    html += '<div class="board-head" style="border-color:' + T.main + '"><div class="t" style="color:' + T.main + '">' + esc(boardTitle) + '</div><div class="d">' + dateStr + ' · 按「' + esc(header[groupIdx] || "第一列") + '」分组 · 对「' + esc(metricName) + '」' + aggLabel + ' · 共 ' + data.length + ' 条</div></div>';
+    var boardTitle = document.getElementById("fTitle").value.trim() || ("数据看板 · " + header[groupIdx]);
+    html += '<div class="board-head" style="border-color:' + T.main + '"><div class="t" style="color:' + T.main + '">' + esc(boardTitle) + '</div><div class="d">' + dateStr + ' · 按「' + esc(header[groupIdx]) + '」分组 · 对「' + esc(metricName) + '」' + aggLabel + ' · 共 ' + data2.length + ' 条</div></div>';
+    var fnote = [];
+    if (kw) fnote.push("关键词「" + esc(kw) + "」");
+    if (fv) fnote.push("分组=「" + esc(fv) + "」");
+    if (d1 || d2) fnote.push("日期 " + (d1 || "…") + " ~ " + (d2 || "…"));
+    if (fnote.length) html += '<div class="filters-note">筛选：' + fnote.join("、") + '</div>';
+
     html += '<div class="kpi-row">';
-    html += kpi(T.kpi[0], "数据总量", data.length + " 条");
+    html += kpi(T.kpi[0], "数据总量", data2.length + " 条");
     html += kpi(T.kpi[1], metricName + "总和", fmt(sum));
     html += kpi(T.kpi[2], metricName + "最大", fmt(max));
     html += kpi(T.kpi[3], metricName + "平均", fmt(avg));
     html += '</div>';
-    html += '<div class="chart-box"><div class="ct">📊 ' + esc(header[mainCol]) + ' 对比</div><div class="chart" id="cBar"></div></div>';
-    if (document.getElementById("optPie").checked)
-      html += '<div class="chart-box"><div class="ct">🥧 占比分布（前 8 项）</div><div class="chart" id="cPie"></div></div>';
-    var hasTime = isTimeDim(dims);
-    var skipLine = document.getElementById("optLine").checked && !hasTime;
+
+    // 对比图：纯 Top10（无"其他"），横向条形
+    var barNames = pieSorted.slice(0, 10).map(function(x){ return x.name; });
+    var barVals = pieSorted.slice(0, 10).map(function(x){ return x.value; });
+    html += '<div class="chart-box"><div class="ct">📊 ' + esc(metricName) + ' Top 10</div><div class="chart" id="cBar"></div></div>';
+    if (showPie)
+      html += '<div class="chart-box"><div class="ct">🥧 占比分布（前 6 项）</div><div class="chart" id="cPie"></div></div>';
+    var hasTime = timeCol >= 0 || isTimeDim(dims);
     if (document.getElementById("optLine").checked && hasTime)
       html += '<div class="chart-box"><div class="ct">📈 变化趋势</div><div class="chart" id="cLine"></div></div>';
-    var showRows = data.slice(0, 500);
-    var rowNote = data.length > 500 ? "（数据较多，表格展示前 500 行，完整数据点下方「下载完整数据」）" : "";
-    html += '<div class="chart-box"><div class="ct">📋 数据明细（共 ' + data.length + ' 行，可上下滚动）</div><div class="scroll"><table class="dtable"><thead><tr style="background:' + T.main + '">';
+    // 明细表（滚动 + 前500行）
+    var showRows = data2.slice(0, 500);
+    var rowNote = data2.length > 500 ? "（数据较多，表格展示前 500 行，完整数据点下方「下载完整数据」）" : "";
+    html += '<div class="chart-box"><div class="ct">📋 数据明细（共 ' + data2.length + ' 行，可上下滚动）</div><div class="scroll"><table class="dtable"><thead><tr style="background:' + T.main + '">';
     header.forEach(function(h){ html += '<th>' + esc(h) + '</th>'; });
     html += '</tr></thead><tbody>';
     showRows.forEach(function(r){
@@ -239,44 +374,30 @@ document.getElementById("go").onclick = async function() {
       for (var i = 0; i < header.length; i++) html += '<td>' + esc(String(r[i] === undefined ? "" : r[i])) + '</td>';
       html += '</tr>';
     });
-    html += '</tbody></table></div><div class="more">👆 表格内上下滚动查看 ' + rowNote + '</div></div>';
+    html += '</tbody></table></div><div class="more">👆 表格内上下滚动 ' + rowNote + '</div></div>';
 
     board.innerHTML = html;
     document.getElementById("boardWrap").style.display = "block";
+    fullHeader = header.slice();
+    fullData = data2.map(function(r){ return r.slice(); });
 
-    // 图表
+    // 图表渲染
     charts.forEach(function(c){ c.dispose(); });
     charts = [];
-    // 对比图：横向条形，Top 10 + 其他合并，柱端标数值
-    var sortedIdx = dims.map(function(_, i){ return i; }).sort(function(a, b){ return vals[b] - vals[a]; });
-    var N = 10;
-    var barData = [];
-    sortedIdx.forEach(function(i, rank){
-      if (rank < N) barData.push({ value: vals[i], itemStyle: { color: T.main } });
-    });
-    var restSum = 0, restCnt = 0;
-    sortedIdx.forEach(function(i, rank){ if (rank >= N) { restSum += vals[i]; restCnt++; } });
-    var barNames = dims.map(function(_, i){ return i; });
-    var useNames = sortedIdx.slice(0, N).map(function(i){ return dims[i]; });
-    if (restCnt) { useNames.push("其他（" + restCnt + " 项）"); barData.push({ value: Math.round(restSum * 100) / 100, itemStyle: { color: "#c8c8c8" } }); }
+
     var cBar = echarts.init(document.getElementById("cBar"));
     cBar.setOption({
       grid: { left: 6, right: 52, top: 10, bottom: 6, containLabel: true },
       tooltip: {},
-      xAxis: { type: "value", axisLabel: { fontSize: 10 } },
-      yAxis: { type: "category", data: useNames, inverse: true, axisLabel: { fontSize: 11, formatter: function(v){ return v.length > 13 ? v.slice(0, 12) + "…" : v; } } },
-      series: [{ type: "bar", data: barData, barMaxWidth: 16, itemStyle: { borderRadius: [0, 5, 5, 0] }, label: { show: true, position: "right", fontSize: 10, color: "#666" } }]
+      xAxis: { type: "value" },
+      yAxis: { type: "category", data: barNames, inverse: true, axisLabel: { fontSize: 11, formatter: function(v){ return v.length > 13 ? v.slice(0, 12) + "…" : v; } } },
+      series: [{ type: "bar", data: barVals, barMaxWidth: 16, itemStyle: { color: T.main, borderRadius: [0, 5, 5, 0] }, label: { show: true, position: "right", fontSize: 10, color: "#666" } }]
     });
     charts.push(cBar);
 
-    if (document.getElementById("optPie").checked) {
-      var pieSorted = dims.map(function(d, i){ return { name: d, value: vals[i] }; }).sort(function(a, b){ return b.value - a.value; });
-      var P = 6;
+    if (showPie) {
       var pieData = pieSorted.slice(0, P);
-      var pieRest = 0;
-      pieSorted.slice(P).forEach(function(x){ pieRest += x.value; });
       if (pieRest > 0) pieData.push({ name: "其他", value: Math.round(pieRest * 100) / 100 });
-      var totalSum = vals.reduce(function(a, b){ return a + b; }, 0);
       var cPie = echarts.init(document.getElementById("cPie"));
       cPie.setOption({
         tooltip: { trigger: "item", formatter: "{b}: {c} ({d}%)" },
@@ -289,40 +410,19 @@ document.getElementById("go").onclick = async function() {
 
     if (document.getElementById("optLine").checked && hasTime) {
       var cLine = echarts.init(document.getElementById("cLine"));
-      cLine.setOption({ grid: { left: 8, right: 8, top: 26, bottom: 8, containLabel: true }, tooltip: { trigger: "axis" }, xAxis: { type: "category", data: topDims, axisLabel: { interval: 0, rotate: 24, fontSize: 10 } }, yAxis: { type: "value" }, series: [{ type: "line", data: topVals, smooth: true, areaStyle: { opacity: .12 }, itemStyle: { color: T.main }, lineStyle: { width: 3 } }] });
+      cLine.setOption({ grid: { left: 8, right: 8, top: 26, bottom: 8, containLabel: true }, tooltip: { trigger: "axis" }, xAxis: { type: "category", data: dims, axisLabel: { interval: 0, rotate: 24, fontSize: 10 } }, yAxis: { type: "value" }, series: [{ type: "line", data: vals, smooth: true, areaStyle: { opacity: .12 }, itemStyle: { color: T.main }, lineStyle: { width: 3 } }] });
       charts.push(cLine);
     }
 
     state.left -= 1; save(state);
     document.getElementById("left").textContent = state.left;
-    hint.textContent = skipLine ? "看板生成成功 ✅（数据里没有时间列，趋势图已自动跳过）" : "看板生成成功 ✅ 可导出长图";
+    var note = "";
+    if (skipPie && document.getElementById("optPie").checked) note = "（占比太分散，饼图已自动省略）";
+    hint.textContent = "看板生成成功 ✅ " + note;
   } catch (e) {
     hint.textContent = "❌ " + e.message;
   }
 };
-
-function kpi(color, label, value) {
-  return '<div class="kpi" style="background:' + color + '"><div class="v">' + value + '</div><div class="l">' + label + '</div></div>';
-}
-function normDate(k) {
-  var m = String(k).match(/(\d{4})[\/.\-年](\d{1,2})/);
-  return m ? (m[1] + "年" + parseInt(m[2]) + "月") : String(k);
-}
-function isTimeDim(dims) {
-  var joined = dims.slice(0, 10).join(" ");
-  if (/(年|月|日|周|季|期|week|month|year|date|Q[1-4])/i.test(joined)) return true;
-  var hit = 0;
-  dims.slice(0, 10).forEach(function(d) {
-    var s = String(d);
-    if (/^\d{4}[-/.年]/.test(s) || /^\d{1,2}月/.test(s) || /^Q[1-4]/.test(s)) hit++;
-  });
-  return hit >= 2;
-}
-function fmt(n) {
-  if (Math.abs(n) >= 10000) return (n / 10000).toFixed(1) + "万";
-  return String(Math.round(n * 100) / 100);
-}
-function esc(s) { return String(s).replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
 document.getElementById("dlData").onclick = function() {
   if (!fullData || !fullHeader) return;
