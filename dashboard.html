@@ -48,10 +48,11 @@
   .scroll { max-height: 280px; overflow-y: auto; border-radius: 8px; }
   .scroll thead th { position: sticky; top: 0; z-index: 2; }
   .dtable { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
-  .dtable th { text-align: left; padding: 7px 8px; color: #fff; }
-  .dtable td { padding: 6px 8px; border-bottom: 1px solid #eee; color: #444; }
+  .dtable th { text-align: left; padding: 7px 8px; color: #fff; white-space: nowrap; }
+  .dtable td { padding: 6px 8px; border-bottom: 1px solid #eee; color: #444; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
   .dtable tr:last-child td { border-bottom: none; }
   .more { font-size: 11px; color: #999; text-align: center; padding: 8px 0 2px; }
+  .toggle-cols { display: block; margin: 6px auto 2px; padding: 7px 16px; border: none; border-radius: 999px; background: #eef4ff; color: #3b6fe0; font-size: 12px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -60,7 +61,7 @@
 
   <div class="card">
     <h2>📊 数据看板生成器</h2>
-    <div class="tip">上传 Excel/CSV → 选列 → 加筛选 → 一键出整页专业看板，导出长图交差</div>
+    <div class="tip">上传 Excel/CSV → 自动清洗表头 → 选列筛选 → 一键出整页专业看板</div>
     <div class="drop" id="dropBox">
       <div class="big">📁</div>
       点这里上传数据表（.xlsx / .csv）<br>
@@ -90,7 +91,7 @@
       </select>
       <label class="ctl-label">哪列是时间（趋势图 & 日期筛选用它）</label>
       <select id="selTime" class="ctl"></select>
-      <label class="ctl-label">🔍 关键词搜索（可留空，只统计包含关键词的行）</label>
+      <label class="ctl-label">🔍 关键词搜索（可留空）</label>
       <input id="fSearch" class="ctl" placeholder="如：M码 / 某款号">
       <label class="ctl-label">分组内筛选（可留空=全部）</label>
       <select id="selFilter" class="ctl"><option value="">全部</option></select>
@@ -99,8 +100,6 @@
         <input id="fDate1" class="ctl" placeholder="开始 如 2024/4/1">
         <input id="fDate2" class="ctl" placeholder="结束 如 2024/4/30">
       </div>
-      <label class="ctl-label">表头改名（逗号分隔按列顺序，不想改就留着）</label>
-      <textarea id="fHeader" class="ctl" rows="2" style="resize:vertical"></textarea>
       <div style="font-size:13px;color:#555;margin-top:8px;line-height:2">
         <label><input type="checkbox" id="optMonth"> 日期按月份合并（2024/4/2 → 2024年4月）</label><br>
         <label><input type="checkbox" id="optSort"> 按数值从大到小排序</label>
@@ -135,10 +134,10 @@ var state = load();
 document.getElementById("left").textContent = state.left || 0;
 
 var THEMES = {
-  blue:   { main: "#3b6fe0", light: "#eef4ff", grad: ["#3b6fe0","#5b8cf0","#7ba4f5","#9dbcf8","#26a69a","#ff8f00"], kpi: ["#3b6fe0","#5b8cf0","#1e8e7e","#ff8f00"] },
-  green:  { main: "#1e8e7e", light: "#e7f6f3", grad: ["#1e8e7e","#26a69a","#4db6ac","#80cbc4","#3b6fe0","#ff8f00"], kpi: ["#1e8e7e","#26a69a","#3b6fe0","#ff8f00"] },
-  dark:   { main: "#23272e", light: "#2f353d", grad: ["#3b6fe0","#26a69a","#ff8f00","#e74c3c","#9b59b6","#f39c12"], kpi: ["#3b6fe0","#26a69a","#ff8f00","#9b59b6"] },
-  orange: { main: "#ff8f00", light: "#fff4e5", grad: ["#ff8f00","#ffa726","#ffb74d","#ffcc80","#3b6fe0","#26a69a"], kpi: ["#ff8f00","#3b6fe0","#1e8e7e","#e74c3c"] }
+  blue:   { main: "#3b6fe0", grad: ["#3b6fe0","#5b8cf0","#7ba4f5","#9dbcf8","#26a69a","#ff8f00"], kpi: ["#3b6fe0","#5b8cf0","#1e8e7e","#ff8f00"] },
+  green:  { main: "#1e8e7e", grad: ["#1e8e7e","#26a69a","#4db6ac","#80cbc4","#3b6fe0","#ff8f00"], kpi: ["#1e8e7e","#26a69a","#3b6fe0","#ff8f00"] },
+  dark:   { main: "#23272e", grad: ["#3b6fe0","#26a69a","#ff8f00","#e74c3c","#9b59b6","#f39c12"], kpi: ["#3b6fe0","#26a69a","#ff8f00","#9b59b6"] },
+  orange: { main: "#ff8f00", grad: ["#ff8f00","#ffa726","#ffb74d","#ffcc80","#3b6fe0","#26a69a"], kpi: ["#ff8f00","#3b6fe0","#1e8e7e","#e74c3c"] }
 };
 var curTheme = "blue";
 var charts = [];
@@ -184,9 +183,52 @@ function fmt(n) {
   if (Math.abs(n) >= 10000) return (n / 10000).toFixed(1) + "万";
   return String(Math.round(n * 100) / 100);
 }
+function fmtNum(v) {
+  var n = parseFloat(v);
+  if (isNaN(n)) return String(v);
+  var s = Math.abs(n) >= 1000 ? n.toLocaleString("en-US") : String(n);
+  return s;
+}
 function esc(s) { return String(s).replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function kpi(color, label, value) {
   return '<div class="kpi" style="background:' + color + '"><div class="v">' + value + '</div><div class="l">' + label + '</div></div>';
+}
+
+/* ===== 数据清洗 ===== */
+function cleanSkuCell(s) {
+  s = String(s).trim();
+  if (!s) return { code: "", sizes: "" };
+  var m = s.match(/^[A-Za-z][A-Za-z0-9\-]*/);
+  var code = m ? m[0] : "";
+  var pairs = [];
+  var re = /([SMLX]{1,3}码?)\s*(\d+)/gi, mm;
+  while ((mm = re.exec(s)) !== null) pairs.push(mm[1] + " " + mm[2]);
+  return { code: code, sizes: pairs.join("，") };
+}
+function detectSkuCol(header, data) {
+  var best = -1, bestScore = 0;
+  for (var c = 0; c < header.length; c++) {
+    var hit = 0, tot = 0;
+    for (var r = 0; r < Math.min(data.length, 30); r++) {
+      var v = String(data[r][c] === undefined ? "" : data[r][c]);
+      if (!v.trim()) continue;
+      tot++;
+      if (/[A-Za-z0-9\-]{4,}/.test(v) && /码/.test(v)) hit++;
+    }
+    var score = tot ? hit / tot : 0;
+    if (score >= 0.5 && score > bestScore) { best = c; bestScore = score; }
+  }
+  return best;
+}
+function guessHeader(header, data, c) {
+  var vals = [];
+  for (var r = 0; r < Math.min(data.length, 40); r++) vals.push(String(data[r][c] === undefined ? "" : data[r][c]));
+  var tot = vals.length;
+  if (tot && vals.filter(function(v){ return d2n(v) !== null; }).length / tot >= 0.5) return "到货日期";
+  if (tot && vals.filter(function(v){ return /^[A-Za-z0-9\-]+$/.test(v.trim()); }).length / tot >= 0.5) return "商品编号";
+  if (tot && vals.filter(function(v){ return /[SMLX]{1,3}码/.test(v); }).length / tot >= 0.5) return "尺码明细";
+  if (tot && vals.filter(function(v){ return v.trim() !== "" && !isNaN(parseFloat(v)); }).length / tot >= 0.8) return "数量";
+  return header[c] || ("列" + (c + 1));
 }
 
 document.getElementById("dropBox").onclick = function(){ document.getElementById("files").click(); };
@@ -200,7 +242,7 @@ document.getElementById("go").onclick = async function() {
   var f = document.getElementById("files").files[0];
   if (!f) { document.getElementById("hint").textContent = "先上传数据表～"; return; }
   var hint = document.getElementById("hint");
-  hint.textContent = "生成中…";
+  hint.textContent = "清洗 + 生成中…";
   try {
     var buf = await f.arrayBuffer();
     var wb = XLSX.read(buf);
@@ -211,16 +253,24 @@ document.getElementById("go").onclick = async function() {
     var data = rows.slice(1).filter(function(r){ return r.some(function(c){ return String(c).trim() !== ""; }); });
     if (!data.length) { hint.textContent = "❌ 没有数据行"; return; }
 
-    // 表头自定义（逗号分隔），空名用 列N 占位
-    var fh = document.getElementById("fHeader").value.trim();
-    if (fh) {
-      var hparts = fh.split(/[,，]/);
-      header = header.map(function(h, i){ var n = hparts[i]; return (n !== undefined && n.trim() !== "") ? n.trim() : (h || ("列" + (i + 1))); });
-    } else {
-      header = header.map(function(h, i){ return h || ("列" + (i + 1)); });
+    // ① 清洗：款号列拆出 商品编号 + 尺码明细
+    var skuCol = detectSkuCol(header, data);
+    if (skuCol >= 0) {
+      var skuIdx = skuCol + 1;
+      data.forEach(function(r){
+        var cleaned = cleanSkuCell(r[skuCol]);
+        r.splice(skuIdx, 0, cleaned.code, cleaned.sizes);
+      });
+      header.splice(skuIdx, 0, "商品编号", "尺码明细");
     }
 
-    // 数值列识别
+    // ② 表头自动重命名（空名/默认名按内容猜中文名）
+    header = header.map(function(h, c){
+      var keep = h && h.trim() !== "" && !/^列\d+$/.test(h.trim());
+      return keep ? h.trim() : guessHeader(header, data, c);
+    });
+
+    // ③④ 列质量：隐藏全空/垃圾列；核心列取前 6
     var numCols = [];
     for (var c = 0; c < header.length; c++) {
       var nums = 0, tot = 0;
@@ -229,8 +279,21 @@ document.getElementById("go").onclick = async function() {
       });
       if (tot && nums / tot >= 0.5) numCols.push(c);
     }
+    var hiddenCols = {};
+    var coreOrder = [];
+    header.forEach(function(h, c){
+      var nonEmpty = 0, totalLen = 0;
+      data.forEach(function(r){ var v = String(r[c]); if (v.trim()) nonEmpty++; totalLen += v.length; });
+      var ratio = nonEmpty / data.length;
+      var avgLen = totalLen / data.length;
+      var garbage = avgLen > 60;
+      if (ratio < 0.05 || (garbage && ratio < 0.3)) { hiddenCols[c] = true; return; }
+      coreOrder.push({ c: c, ratio: ratio });
+    });
+    coreOrder.sort(function(a, b){ return b.ratio - a.ratio; });
+    var coreCols = coreOrder.slice(0, 6).map(function(x){ return x.c; }).sort(function(a, b){ return a - b; });
 
-    // 填充下拉
+    // 下拉填充
     var dimSel = document.getElementById("selDim");
     var valSel = document.getElementById("selVal");
     var timeSel = document.getElementById("selTime");
@@ -244,7 +307,6 @@ document.getElementById("go").onclick = async function() {
     header.forEach(function(h, i) { timeSel.add(new Option(h, String(i))); });
     dimSel.value = "0";
     if (numCols.length) valSel.value = String(numCols[0]);
-    // 分组筛选下拉：分组列唯一值
     var g0 = parseInt(dimSel.value);
     var uniq = [];
     data.forEach(function(r){
@@ -255,16 +317,16 @@ document.getElementById("go").onclick = async function() {
     uniq.slice(0, 200).forEach(function(k){ filterSel.add(new Option(k, k)); });
     document.getElementById("colSel").style.display = "block";
 
-    // 时间列确定
+    // 时间列
     var timeCol = parseInt(timeSel.value);
     if (isNaN(timeCol) || timeCol < 0) timeCol = detectTimeCol(header, data);
     var needLine = document.getElementById("optLine").checked;
     if (timeCol < 0 && needLine) {
-      hint.textContent = "⚠️ 没找到日期列！请在上方「哪列是时间」里指定，或确认表里有 2024/4/2 这种日期列（不想画趋势就取消勾选）";
+      hint.textContent = "⚠️ 没找到日期列！请在上方「哪列是时间」里指定（不想画趋势就取消勾选）";
       return;
     }
 
-    // 数据过滤：关键词 + 分组筛选 + 日期范围
+    // 过滤
     var kw = document.getElementById("fSearch").value.trim().toLowerCase();
     var fv = document.getElementById("filterSel").value;
     var d1 = document.getElementById("fDate1").value.trim();
@@ -285,7 +347,7 @@ document.getElementById("go").onclick = async function() {
       }
       return true;
     });
-    if (!data2.length) { hint.textContent = "❌ 筛选后没有数据，把筛选条件放宽点～"; return; }
+    if (!data2.length) { hint.textContent = "❌ 筛选后没有数据，放宽条件～"; return; }
 
     // 聚合
     var groupIdx = parseInt(dimSel.value);
@@ -315,10 +377,9 @@ document.getElementById("go").onclick = async function() {
     }
     var mainCol = valIdx;
 
-    // 饼图"其他"占比判断：>40% 自动跳过饼图
+    // 饼图"其他"占比
     var pieSorted = dims.map(function(d, i){ return { name: d, value: vals[i] }; }).sort(function(a, b){ return b.value - a.value; });
-    var P = 6;
-    var pieRest = 0;
+    var P = 6, pieRest = 0;
     pieSorted.slice(P).forEach(function(x){ pieRest += x.value; });
     var totalSum = vals.reduce(function(a, b){ return a + b; }, 0);
     var restRatio = totalSum > 0 ? pieRest / totalSum : 1;
@@ -328,7 +389,6 @@ document.getElementById("go").onclick = async function() {
     // KPI
     var sum = vals.reduce(function(a,b){return a+b;},0);
     var max = Math.max.apply(null, vals);
-    var min = Math.min.apply(null, vals);
     var avg = Math.round(sum / vals.length * 10) / 10;
     var metricName = header[valIdx] || "数值";
     var aggLabel = aggMode === "sum" ? "求和" : (aggMode === "count" ? "计数" : "平均");
@@ -354,7 +414,6 @@ document.getElementById("go").onclick = async function() {
     html += kpi(T.kpi[3], metricName + "平均", fmt(avg));
     html += '</div>';
 
-    // 对比图：纯 Top10（无"其他"），横向条形
     var barNames = pieSorted.slice(0, 10).map(function(x){ return x.name; });
     var barVals = pieSorted.slice(0, 10).map(function(x){ return x.value; });
     html += '<div class="chart-box"><div class="ct">📊 ' + esc(metricName) + ' Top 10</div><div class="chart" id="cBar"></div></div>';
@@ -363,28 +422,53 @@ document.getElementById("go").onclick = async function() {
     var hasTime = timeCol >= 0 || isTimeDim(dims);
     if (document.getElementById("optLine").checked && hasTime)
       html += '<div class="chart-box"><div class="ct">📈 变化趋势</div><div class="chart" id="cLine"></div></div>';
-    // 明细表（滚动 + 前500行）
+
+    // ⑤ 明细表：默认核心 6 列，可展开全部
     var showRows = data2.slice(0, 500);
     var rowNote = data2.length > 500 ? "（数据较多，表格展示前 500 行，完整数据点下方「下载完整数据」）" : "";
-    html += '<div class="chart-box"><div class="ct">📋 数据明细（共 ' + data2.length + ' 行，可上下滚动）</div><div class="scroll"><table class="dtable"><thead><tr style="background:' + T.main + '">';
-    header.forEach(function(h){ html += '<th>' + esc(h) + '</th>'; });
-    html += '</tr></thead><tbody>';
-    showRows.forEach(function(r){
-      html += '<tr>';
-      for (var i = 0; i < header.length; i++) html += '<td>' + esc(String(r[i] === undefined ? "" : r[i])) + '</td>';
-      html += '</tr>';
-    });
-    html += '</tbody></table></div><div class="more">👆 表格内上下滚动 ' + rowNote + '</div></div>';
+    html += '<div class="chart-box"><div class="ct">📋 数据明细（共 ' + data2.length + ' 行 · 核心列）</div><div class="scroll"><table class="dtable" id="dtbl"><thead><tr style="background:' + T.main + '"></tr></thead><tbody></tbody></table></div><div class="more">👆 上下滚动 ' + rowNote + '</div><button class="toggle-cols" id="tgCols">展开全部列</button></div>';
 
     board.innerHTML = html;
     document.getElementById("boardWrap").style.display = "block";
     fullHeader = header.slice();
     fullData = data2.map(function(r){ return r.slice(); });
 
-    // 图表渲染
+    // 明细表渲染函数（核心列 / 全部列切换）
+    var showAllCols = false;
+    function renderTable() {
+      var cols = [];
+      header.forEach(function(h, c){ if (!hiddenCols[c]) cols.push(c); });
+      var useCols = showAllCols ? cols : coreCols.filter(function(c){ return !hiddenCols[c]; });
+      var thead = document.querySelector("#dtbl thead tr");
+      var tbody = document.querySelector("#dtbl tbody");
+      var th = "";
+      useCols.forEach(function(c){ th += '<th>' + esc(header[c]) + '</th>'; });
+      thead.innerHTML = th;
+      var tb = "";
+      showRows.forEach(function(r){
+        tb += '<tr>';
+        useCols.forEach(function(c){
+          var v = String(r[c] === undefined ? "" : r[c]);
+          if (numCols.indexOf(c) >= 0 && v.trim() !== "" && !isNaN(parseFloat(v))) {
+            tb += '<td style="text-align:right">' + esc(fmtNum(v)) + '</td>';
+          } else {
+            tb += '<td style="text-align:left">' + esc(v) + '</td>';
+          }
+        });
+        tb += '</tr>';
+      });
+      tbody.innerHTML = tb;
+    }
+    renderTable();
+    document.getElementById("tgCols").onclick = function() {
+      showAllCols = !showAllCols;
+      renderTable();
+      this.textContent = showAllCols ? "收起（只留核心列）" : "展开全部列";
+    };
+
+    // 图表
     charts.forEach(function(c){ c.dispose(); });
     charts = [];
-
     var cBar = echarts.init(document.getElementById("cBar"));
     cBar.setOption({
       grid: { left: 6, right: 52, top: 10, bottom: 6, containLabel: true },
@@ -394,7 +478,6 @@ document.getElementById("go").onclick = async function() {
       series: [{ type: "bar", data: barVals, barMaxWidth: 16, itemStyle: { color: T.main, borderRadius: [0, 5, 5, 0] }, label: { show: true, position: "right", fontSize: 10, color: "#666" } }]
     });
     charts.push(cBar);
-
     if (showPie) {
       var pieData = pieSorted.slice(0, P);
       if (pieRest > 0) pieData.push({ name: "其他", value: Math.round(pieRest * 100) / 100 });
@@ -407,7 +490,6 @@ document.getElementById("go").onclick = async function() {
       });
       charts.push(cPie);
     }
-
     if (document.getElementById("optLine").checked && hasTime) {
       var cLine = echarts.init(document.getElementById("cLine"));
       cLine.setOption({ grid: { left: 8, right: 8, top: 26, bottom: 8, containLabel: true }, tooltip: { trigger: "axis" }, xAxis: { type: "category", data: dims, axisLabel: { interval: 0, rotate: 24, fontSize: 10 } }, yAxis: { type: "value" }, series: [{ type: "line", data: vals, smooth: true, areaStyle: { opacity: .12 }, itemStyle: { color: T.main }, lineStyle: { width: 3 } }] });
@@ -416,8 +498,7 @@ document.getElementById("go").onclick = async function() {
 
     state.left -= 1; save(state);
     document.getElementById("left").textContent = state.left;
-    var note = "";
-    if (skipPie && document.getElementById("optPie").checked) note = "（占比太分散，饼图已自动省略）";
+    var note = skipPie && document.getElementById("optPie").checked ? "（占比太分散，饼图已自动省略）" : "";
     hint.textContent = "看板生成成功 ✅ " + note;
   } catch (e) {
     hint.textContent = "❌ " + e.message;
