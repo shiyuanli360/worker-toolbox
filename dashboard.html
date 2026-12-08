@@ -73,10 +73,22 @@
       <label><input type="checkbox" id="optLine" checked> 含趋势折线</label>
     </div>
     <div id="colSel" style="display:none;margin-top:10px;text-align:left">
+      <label style="font-size:12px;color:#555">看板标题（可自己改）</label>
+      <input id="fTitle" style="width:100%;padding:9px;border:2px solid #eee;border-radius:10px;font-size:14px;margin:4px 0;box-sizing:border-box" placeholder="数据看板">
       <label style="font-size:12px;color:#555">按哪列分组（横轴）</label>
       <select id="selDim" style="width:100%;padding:9px;border:2px solid #eee;border-radius:10px;font-size:14px;margin:4px 0"></select>
-      <label style="font-size:12px;color:#555">对哪列求和（数值）</label>
+      <label style="font-size:12px;color:#555">对哪列统计（数值）</label>
       <select id="selVal" style="width:100%;padding:9px;border:2px solid #eee;border-radius:10px;font-size:14px;margin:4px 0"></select>
+      <label style="font-size:12px;color:#555">统计方式</label>
+      <select id="selAgg" style="width:100%;padding:9px;border:2px solid #eee;border-radius:10px;font-size:14px;margin:4px 0">
+        <option value="sum">求和（总数）</option>
+        <option value="count">计数（有几条）</option>
+        <option value="avg">平均</option>
+      </select>
+      <div style="font-size:13px;color:#555;margin-top:8px;line-height:2">
+        <label><input type="checkbox" id="optMonth"> 日期按月份合并（2024/4/2 → 2024年4月）</label><br>
+        <label><input type="checkbox" id="optSort"> 按数值从大到小排序</label>
+      </div>
     </div>
     <button class="btn" id="go">🚀 一键生成看板（扣 1 次）</button>
   </div>
@@ -163,15 +175,28 @@ document.getElementById("go").onclick = async function() {
     var groupIdx = parseInt(dimSel.value);
     var valIdx = parseInt(valSel.value);
     if (isNaN(valIdx)) { hint.textContent = "❌ 请在上方选一个「对哪列求和」"; return; }
+    var aggMode = document.getElementById("selAgg").value;
+    var useMonth = document.getElementById("optMonth").checked;
     var agg = {}, order = [];
     data.forEach(function(r){
-      var k = String(r[groupIdx] === undefined ? "" : r[groupIdx]).trim() || "（空）";
+      var raw = String(r[groupIdx] === undefined ? "" : r[groupIdx]).trim() || "（空）";
+      var k = useMonth ? normDate(raw) : raw;
       var v = parseFloat(r[valIdx]) || 0;
-      if (!(k in agg)) order.push(k);
-      agg[k] = (agg[k] || 0) + v;
+      if (!(k in agg)) { order.push(k); agg[k] = { sum: 0, cnt: 0 }; }
+      agg[k].sum += v;
+      agg[k].cnt += 1;
     });
-    var dims = order;
-    var vals = dims.map(function(k){ return agg[k]; });
+    var dims = order.slice();
+    var vals = dims.map(function(k){
+      if (aggMode === "count") return agg[k].cnt;
+      if (aggMode === "avg") return Math.round(agg[k].sum / agg[k].cnt * 100) / 100;
+      return agg[k].sum;
+    });
+    if (document.getElementById("optSort").checked) {
+      var idx = dims.map(function(_, i){ return i; }).sort(function(a, b){ return vals[b] - vals[a]; });
+      dims = idx.map(function(i){ return dims[i]; });
+      vals = idx.map(function(i){ return vals[i]; });
+    }
     var mainCol = valIdx;
 
     // KPI
@@ -187,7 +212,8 @@ document.getElementById("go").onclick = async function() {
     var dateStr = new Date().toLocaleDateString("zh-CN");
 
     var html = '';
-    html += '<div class="board-head" style="border-color:' + T.main + '"><div class="t" style="color:' + T.main + '">数据看板 · ' + esc(header[0] || "分析") + '</div><div class="d">' + dateStr + ' · 共 ' + data.length + ' 条数据</div></div>';
+    var boardTitle = document.getElementById("fTitle").value.trim() || ("数据看板 · " + (header[groupIdx] || "分析"));
+    html += '<div class="board-head" style="border-color:' + T.main + '"><div class="t" style="color:' + T.main + '">' + esc(boardTitle) + '</div><div class="d">' + dateStr + ' · 共 ' + data.length + ' 条数据 · 分组 ' + dims.length + ' 项</div></div>';
     html += '<div class="kpi-row">';
     html += kpi(T.kpi[0], "数据总量", data.length + " 条");
     html += kpi(T.kpi[1], "总和", fmt(sum));
@@ -249,6 +275,10 @@ document.getElementById("go").onclick = async function() {
 
 function kpi(color, label, value) {
   return '<div class="kpi" style="background:' + color + '"><div class="v">' + value + '</div><div class="l">' + label + '</div></div>';
+}
+function normDate(k) {
+  var m = String(k).match(/(\d{4})[\/.\-年](\d{1,2})/);
+  return m ? (m[1] + "年" + parseInt(m[2]) + "月") : String(k);
 }
 function isTimeDim(dims) {
   var joined = dims.slice(0, 10).join(" ");
