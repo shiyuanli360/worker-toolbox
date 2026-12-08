@@ -106,16 +106,19 @@
           <input id="fDate2" class="ctl" placeholder="结束 如 2024/4/30">
         </div>
       </div>
+      <button class="btn" id="go">🚀 重新生成（扣 1 次）</button>
     </div>
 
     <div class="opts">
       <label><input type="checkbox" id="optPie" checked> 含占比饼图</label>
       <label><input type="checkbox" id="optLine" checked> 含趋势折线</label>
     </div>
-    <button class="btn" id="go">🚀 一键生成看板（扣 1 次）</button>
+    <div class="tip" style="margin:10px 0 0;color:#3b6fe0">⚡ 上传后自动出图，什么都不用点；想调整点下方按钮</div>
   </div>
 
   <div class="hint" id="hint"></div>
+
+  <button class="btn" id="showSettings" style="display:none;background:#eef4ff;color:#3b6fe0">⚙️ 调整设置（重新生成）</button>
 
   <div id="boardWrap">
     <div id="board"></div>
@@ -285,14 +288,15 @@ document.getElementById("dropBox").onclick = function(){ document.getElementById
 document.getElementById("files").onchange = function(){
   var f = this.files[0];
   document.getElementById("fileName").textContent = f ? "已选择：" + f.name : "";
+  if (f) doGenerate();
 };
 
-document.getElementById("go").onclick = async function() {
+async function doGenerate() {
   if (state.left <= 0) { document.getElementById("hint").textContent = "💧 次数用完啦，回工具箱续费～"; return; }
   var f = document.getElementById("files").files[0];
   if (!f) { document.getElementById("hint").textContent = "先上传数据表～"; return; }
   var hint = document.getElementById("hint");
-  hint.textContent = "清洗 + 生成中…";
+  hint.textContent = "⚡ 自动出图中…";
   try {
     var buf = await f.arrayBuffer();
     var wb;
@@ -424,25 +428,27 @@ document.getElementById("go").onclick = async function() {
     var valSel = document.getElementById("selVal");
     var timeSel = document.getElementById("selTime");
     var filterSel = document.getElementById("selFilter");
-    dimSel.innerHTML = ""; valSel.innerHTML = ""; timeSel.innerHTML = "";
-    header.forEach(function(h, i) { dimSel.add(new Option(h, i)); });
-    if (!numCols.length) { hint.textContent = "😅 没找到数值列，表里得有一列纯数字（如「成本」「盈利」）"; return; }
-    numCols.forEach(function(c){ valSel.add(new Option(header[c], String(c))); });
-    timeSel.add(new Option("自动检测", "-1"));
-    header.forEach(function(h, i) { timeSel.add(new Option(h, String(i))); });
-    var autoTime = detectTimeCol(header, data);
-    dimSel.value = String(autoTime >= 0 ? autoTime : 0);
-    valSel.value = String(numCols[0]);
+    if (dimSel.options.length === 0) {
+      dimSel.innerHTML = ""; valSel.innerHTML = ""; timeSel.innerHTML = "";
+      header.forEach(function(h, i) { dimSel.add(new Option(h, i)); });
+      if (!numCols.length) { hint.textContent = "😅 没找到数值列，表里得有一列纯数字（如「成本」「盈利」）"; return; }
+      numCols.forEach(function(c){ valSel.add(new Option(header[c], String(c))); });
+      timeSel.add(new Option("自动检测", "-1"));
+      header.forEach(function(h, i) { timeSel.add(new Option(h, String(i))); });
+      var autoTime = detectTimeCol(header, data);
+      dimSel.value = String(autoTime >= 0 ? autoTime : 0);
+      valSel.value = String(numCols[0]);
+    }
     var g0 = parseInt(dimSel.value);
     var uniq = [];
     data.forEach(function(r){
       var k = String(r[g0] === undefined ? "" : r[g0]).trim();
       if (k && uniq.indexOf(k) < 0) uniq.push(k);
     });
-    filterSel.innerHTML = '<option value="">全部</option>';
-    uniq.slice(0, 200).forEach(function(k){ filterSel.add(new Option(k, k)); });
-    document.getElementById("colSel").style.display = "block";
-    hint.textContent = "已自动选好列 ✅ 直接点「一键生成」就行";
+    if (filterSel.options.length <= 1) {
+      filterSel.innerHTML = '<option value="">全部</option>';
+      uniq.slice(0, 200).forEach(function(k){ filterSel.add(new Option(k, k)); });
+    }
 
     // ⑥ 时间列 + 缺日期自动取消趋势
     var timeCol = parseInt(timeSel.value);
@@ -626,10 +632,19 @@ document.getElementById("go").onclick = async function() {
     state.left -= 1; save(state);
     document.getElementById("left").textContent = state.left;
     var note = skipPie && document.getElementById("optPie").checked ? "（占比太分散，饼图已自动省略）" : "";
-    hint.textContent = "看板生成成功 ✅ " + note;
+    hint.textContent = "看板已出图 ✅ " + note + " 想调整点上方「⚙️ 调整设置」";
+    document.getElementById("showSettings").style.display = "block";
   } catch (e) {
     hint.textContent = "😅 这张表解析有点吃力。试试：① 删掉大标题和空行，让表头在最前面 ② 确保至少一列是纯数字。还不行就把表发给 ds 看看";
   }
+}
+document.getElementById("go").onclick = doGenerate;
+document.getElementById("showSettings").onclick = function() {
+  var c = document.getElementById("colSel");
+  var show = c.style.display === "none" || c.style.display === "";
+  c.style.display = show ? "block" : "none";
+  this.style.display = "none";
+  if (show) c.scrollIntoView({ behavior: "smooth" });
 };
 
 document.getElementById("dlData").onclick = function() {
