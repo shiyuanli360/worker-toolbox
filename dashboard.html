@@ -192,7 +192,26 @@ function fmt(n) {
   if (Math.abs(n) >= 10000) return (n / 10000).toFixed(1) + "万";
   return String(Math.round(n * 100) / 100);
 }
+function parseNum(v) {
+  if (v === undefined || v === null) return NaN;
+  var s = String(v).trim();
+  if (!s) return NaN;
+  s = s.replace(/[０-９．，]/g, function(ch){ return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); });
+  if (/^\([\d.,]+\)$/.test(s)) s = "-" + s.replace(/[()]/g, "");
+  if (s.indexOf("%") >= 0) { var p = parseFloat(s.replace(/[%％]/g, "")); return isNaN(p) ? NaN : p; }
+  var wan = s.match(/^(-?[\d.,]+)\s*万/); if (wan) { var w = parseFloat(wan[1].replace(/,/g, "")); return isNaN(w) ? NaN : w * 10000; }
+  var yi = s.match(/^(-?[\d.,]+)\s*亿/); if (yi) { var y = parseFloat(yi[1].replace(/,/g, "")); return isNaN(y) ? NaN : y * 100000000; }
+  s = s.replace(/[约¥￥$€元台件个只张]/g, "");
+  var m2 = s.match(/^-?[\d.,]+/);
+  if (!m2) return NaN;
+  return parseFloat(m2[0].replace(/,/g, ""));
+}
+function excelDateToStr(n) {
+  var d = new Date(Date.UTC(1899, 11, 30 + n));
+  return d.getUTCFullYear() + "/" + (d.getUTCMonth() + 1) + "/" + d.getUTCDate();
+}
 function fmtNum(v) {
+  var n = parseNum(v);
   var n = parseFloat(v);
   if (isNaN(n)) return String(v);
   return Math.abs(n) >= 1000 ? n.toLocaleString("en-US") : String(n);
@@ -276,16 +295,80 @@ document.getElementById("go").onclick = async function() {
   hint.textContent = "清洗 + 生成中…";
   try {
     var buf = await f.arrayBuffer();
-    var wb = XLSX.read(buf);
-    var ws = wb.Sheets[wb.SheetNames[0]];
-    var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+    var wb;
+    if (f.name.toLowerCase().indexOf(".csv") >= 0) {
+      var text = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+      if (text.indexOf("\uFFFD") >= 0) text = new TextDecoder("gbk").decode(buf);
+      wb = XLSX.read(text, { type: "string" });
+    } else {
+      wb = XLSX.read(buf);
+    }
+    var rows = [];
+    for (var si = 0; si < wb.SheetNames.length; si++) {
+      var wsTry = wb.Sheets[wb.SheetNames[si]];
+      if (!wsTry) continue;
+      rows = XLSX.utils.sheet_to_json(wsTry, { header: 1, defval: "" });
+      var nz = 0;
+      for (var i = 0; i < Math.min(rows.length, 10); i++) {
+        if (rows[i].some(function(c){ return String(c).trim() !== ""; })) nz++;
+      }
+      if (nz >= 1) break;
+    }
     if (rows.length < 2) { hint.textContent = "😅 数据太少，检查一下表里有没有内容"; return; }
 
     // ① 智能找真表头（跳过「XX公司报表」这类合并大标题和空行）
     var hr = findHeaderRow(rows);
     var header = rows[hr].map(String);
+    if (hr > 0) {
+      var prev = rows[hr - 1];
+      var pn = prev.filter(function(c){ return String(c).trim() !== ""; }).length;
+      if (pn >= 2) {
+        header = header.map(function(h, i){
+          var p = String(prev[i] === undefined ? "" : prev[i]).trim();
+          return (p && p !== h) ? (p + "-" + h) : h;
+        });
+      }
+    }
     var data = rows.slice(hr + 1).filter(function(r){ return r.some(function(c){ return String(c).trim() !== ""; }); });
     if (!data.length) { hint.textContent = "😅 没找到数据行，检查一下表里有没有数据"; return; }
+    data = data.filter(function(r){
+      var j = r.map(String).join(" ").trim();
+      if (/^(合计|总计|小计|共计|合計)/.test(j)) return false;
+      if (/^注[:：]/.test(j)) return false;
+      return true;
+    });
+    if (!data.length) { hint.textContent = "😅 去掉合计行后没数据了"; return; }
+    if (data[0].length >= 2) {
+      var vText = 0, vNum = 0, vTot = Math.min(data.length, 30);
+      for (var vr = 0; vr < vTot; vr++) {
+        var va = String(data[vr][0]).trim(), vb = String(data[vr][1]).trim();
+        if (va && isNaN(parseNum(va))) vText++;
+        if (vb && !isNaN(parseNum(vb))) vNum++;
+      }
+      if (vTot && vText / vTot > 0.6 && vNum / vTot > 0.6) {
+        var fields = [], vals = [];
+        data.forEach(function(r){ if (String(r[0]).trim()) { fields.push(String(r[0]).trim()); vals.push(r[1]); } });
+        header = fields;
+        data = [vals];
+      }
+    }
+    for (var dc = 0; dc < header.length; dc++) {
+      var dHit = 0, dTot = 0;
+      for (var dr = 0; dr < Math.min(data.length, 30); dr++) {
+        var dv = String(data[dr][dc]).trim();
+        if (!dv) continue;
+        dTot++;
+        var dn = parseFloat(dv);
+        if (!isNaN(dn) && dn > 20000 && dn < 80000) dHit++;
+      }
+      if (dTot && dHit / dTot >= 0.6) {
+        for (var dr2 = 0; dr2 < data.length; dr2++) {
+          var dv2 = String(data[dr2][dc]).trim();
+          var dn2 = parseFloat(dv2);
+          if (!isNaN(dn2) && dn2 > 20000 && dn2 < 80000) data[dr2][dc] = excelDateToStr(dn2);
+        }
+      }
+    }
 
     // ② 清洗：款号列拆出 商品编号 + 尺码明细
     var skuCol = detectSkuCol(header, data);
@@ -309,9 +392,18 @@ document.getElementById("go").onclick = async function() {
     for (var c = 0; c < header.length; c++) {
       var nums = 0, tot = 0;
       data.forEach(function(r){
-        if (String(r[c]).trim() !== "") { tot++; if (!isNaN(parseFloat(r[c]))) nums++; }
+        if (String(r[c]).trim() !== "") { tot++; if (!isNaN(parseNum(r[c]))) nums++; }
       });
       if (tot && nums / tot >= 0.5) numCols.push(c);
+    }
+    for (var fc = 0; fc < header.length; fc++) {
+      if (numCols.indexOf(fc) >= 0) continue;
+      var last = "";
+      for (var fr = 0; fr < data.length; fr++) {
+        var fv = String(data[fr][fc]);
+        if (fv.trim()) { last = data[fr][fc]; }
+        else if (last !== "") { data[fr][fc] = last; }
+      }
     }
     var hiddenCols = {};
     var coreOrder = [];
@@ -394,7 +486,8 @@ document.getElementById("go").onclick = async function() {
     data2.forEach(function(r){
       var raw = String(r[groupIdx] === undefined ? "" : r[groupIdx]).trim() || "（空）";
       var k = useMonth ? normDate(raw) : raw;
-      var v = parseFloat(r[valIdx]) || 0;
+      var v = parseNum(r[valIdx]);
+      if (isNaN(v)) v = 0;
       if (!(k in agg)) { order.push(k); agg[k] = { sum: 0, cnt: 0 }; }
       agg[k].sum += v;
       agg[k].cnt += 1;
@@ -483,7 +576,7 @@ document.getElementById("go").onclick = async function() {
         tb += '<tr>';
         useCols.forEach(function(c){
           var v = String(r[c] === undefined ? "" : r[c]);
-          if (numCols.indexOf(c) >= 0 && v.trim() !== "" && !isNaN(parseFloat(v))) {
+          if (numCols.indexOf(c) >= 0 && v.trim() !== "" && !isNaN(parseNum(v))) {
             tb += '<td style="text-align:right">' + esc(fmtNum(v)) + '</td>';
           } else {
             tb += '<td style="text-align:left">' + esc(v) + '</td>';
