@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📈 图表生成器</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #f2f4f8; margin: 0; padding: 14px; }
+  .wrap { max-width: 620px; margin: 0 auto; }
+  .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .bar a { color: #667eea; text-decoration: none; font-size: 13px; }
+  .quota { font-size: 13px; color: #555; } .quota b { color: #667eea; }
+  .card { background: #fff; border-radius: 16px; padding: 18px; margin-bottom: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.07); }
+  label { display: block; font-size: 13px; color: #555; margin: 8px 0 3px; }
+  textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 2px solid #eee; border-radius: 10px; font-size: 14px; outline: none; font-family: inherit; min-height: 110px; resize: vertical; }
+  textarea:focus { border-color: #667eea; }
+  .tpls { display: flex; gap: 8px; margin: 8px 0; }
+  .tpl { flex: 1; text-align: center; padding: 10px; border-radius: 10px; border: 2px solid #eee; cursor: pointer; font-size: 13px; }
+  .tpl.on { border-color: #667eea; background: #eef0ff; }
+  .btn { display: block; width: 100%; padding: 13px; border: none; border-radius: 999px; background: #667eea; color: #fff; font-size: 16px; cursor: pointer; margin-top: 6px; }
+  .btn.alt { background: #ff8f00; }
+  .hint { text-align: center; font-size: 12px; color: #888; margin: 8px 0; min-height: 15px; }
+  #chartBox { background: #fff; border-radius: 16px; padding: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.07); display: none; }
+  #chart { width: 100%; height: 320px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar"><a href="index.html">← 工具箱</a><div class="quota">剩余次数：<b id="left">0</b></div></div>
+  <div class="card">
+    <label>粘贴数据（每行：名称,数值）</label>
+    <textarea id="f_data" placeholder="一月,120&#10;二月,150&#10;三月,180&#10;四月,90"></textarea>
+    <label>图表类型</label>
+    <div class="tpls">
+      <div class="tpl on" data-tpl="bar" onclick="pick(this)">📊 柱状图</div>
+      <div class="tpl" data-tpl="pie" onclick="pick(this)">🥧 饼图</div>
+      <div class="tpl" data-tpl="line" onclick="pick(this)">📉 折线图</div>
+    </div>
+    <button class="btn" id="go">📈 生成图表（扣 1 次）</button>
+  </div>
+  <div class="hint" id="hint"></div>
+  <div id="chartBox">
+    <div id="chart"></div>
+    <button class="btn alt" id="dl">🖼️ 下载图片</button>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script>
+var CODES = { "LAODA100": 100, "TEST10": 10 };
+var KEY = "toolbox_v1";
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e) { return {}; } }
+function save(s) { localStorage.setItem(KEY, JSON.stringify(s)); }
+var state = load();
+document.getElementById("left").textContent = state.left || 0;
+var curTpl = "bar";
+var chart = null;
+function pick(el) {
+  document.querySelectorAll(".tpl").forEach(function(t){ t.classList.remove("on"); });
+  el.classList.add("on");
+  curTpl = el.getAttribute("data-tpl");
+}
+document.getElementById("go").onclick = function() {
+  if (state.left <= 0) { document.getElementById("hint").textContent = "💧 次数用完啦，回工具箱续费～"; return; }
+  var lines = document.getElementById("f_data").value.split("\n").filter(function(l){ return l.trim(); });
+  var names = [], vals = [];
+  var bad = false;
+  lines.forEach(function(l) {
+    var p = l.split(/[,，\t]/);
+    if (p.length < 2 || isNaN(parseFloat(p[1]))) { bad = true; return; }
+    names.push(p[0].trim());
+    vals.push(parseFloat(p[1]));
+  });
+  if (!names.length || bad) { document.getElementById("hint").textContent = "❌ 数据格式不对，每行要「名称,数值」"; return; }
+  var el = document.getElementById("chart");
+  document.getElementById("chartBox").style.display = "block";
+  if (!chart) chart = echarts.init(el);
+  var opt;
+  if (curTpl === "bar") {
+    opt = { tooltip: {}, xAxis: { type: "category", data: names }, yAxis: { type: "value" }, series: [{ type: "bar", data: vals, itemStyle: { color: "#667eea" } }] };
+  } else if (curTpl === "pie") {
+    var data = names.map(function(n, i) { return { name: n, value: vals[i] }; });
+    opt = { tooltip: { trigger: "item" }, series: [{ type: "pie", radius: "62%", data: data }] };
+  } else {
+    opt = { tooltip: { trigger: "axis" }, xAxis: { type: "category", data: names }, yAxis: { type: "value" }, series: [{ type: "line", data: vals, smooth: true, itemStyle: { color: "#26a69a" } }] };
+  }
+  chart.setOption(opt, true);
+  state.left -= 1; save(state);
+  document.getElementById("left").textContent = state.left;
+  document.getElementById("hint").textContent = "生成成功 ✅ 可下载图片";
+};
+document.getElementById("dl").onclick = function() {
+  if (!chart) return;
+  var a = document.createElement("a");
+  a.href = chart.getDataURL({ pixelRatio: 2, backgroundColor: "#fff" });
+  a.download = "图表.png";
+  a.click();
+};
+</script>
+</body>
+</html>
