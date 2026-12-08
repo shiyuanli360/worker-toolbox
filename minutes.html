@@ -86,6 +86,7 @@ document.getElementById("dl").onclick = function() {
   a.href = URL.createObjectURL(new Blob([lastText], { type: "text/plain;charset=utf-8" }));
   a.download = "会议纪要.txt";
   a.click();
+  document.getElementById("hint").textContent = "若没弹出下载，用「复制文本」粘贴到备忘录也行，或用系统浏览器打开本页";
 };
 </script>
 </body>
