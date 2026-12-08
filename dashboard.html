@@ -31,7 +31,6 @@
   .ctl:focus { border-color: #3b6fe0; outline: none; }
   .frow { display: flex; gap: 8px; }
   .frow .ctl { flex: 1; }
-  /* ===== 看板预览 ===== */
   #boardWrap { display: none; }
   #board { background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 36px rgba(0,0,0,.12); padding: 22px 18px; }
   .board-head { padding-bottom: 12px; border-bottom: 3px solid; margin-bottom: 14px; }
@@ -61,7 +60,7 @@
 
   <div class="card">
     <h2>📊 数据看板生成器</h2>
-    <div class="tip">上传 Excel/CSV → 自动清洗表头 → 选列筛选 → 一键出整页专业看板</div>
+    <div class="tip">上传 Excel/CSV → 自动找表头、清洗数据 → 一键出整页专业看板</div>
     <div class="drop" id="dropBox">
       <div class="big">📁</div>
       点这里上传数据表（.xlsx / .csv）<br>
@@ -79,9 +78,9 @@
     <div id="colSel" style="display:none;margin-top:10px;text-align:left">
       <label class="ctl-label">看板标题（可自己改）</label>
       <input id="fTitle" class="ctl" placeholder="数据看板">
-      <label class="ctl-label">按哪列分组（横轴）</label>
+      <label class="ctl-label">按哪列分组（横轴，已自动选好）</label>
       <select id="selDim" class="ctl"></select>
-      <label class="ctl-label">对哪列统计（数值）</label>
+      <label class="ctl-label">对哪列统计（只列数字列，已自动选好）</label>
       <select id="selVal" class="ctl"></select>
       <div style="font-size:13px;color:#555;margin-top:8px;line-height:2">
         <label><input type="checkbox" id="optMonth"> 日期按月份合并</label><br>
@@ -146,17 +145,18 @@ var curTheme = "blue";
 var charts = [];
 var fullHeader = null, fullData = null;
 
+function pickTheme(el) {
+  document.querySelectorAll(".theme").forEach(function(t){ t.classList.remove("on"); });
+  el.classList.add("on");
+  curTheme = el.getAttribute("data-t");
+}
+
 document.getElementById("advHead").addEventListener("click", function() {
   var b = document.getElementById("advBody");
   var show = b.style.display === "none";
   b.style.display = show ? "block" : "none";
   this.textContent = show ? "⚙️ 高级设置 ▴" : "⚙️ 高级设置（统计方式 / 时间列 / 搜索筛选）▾";
 });
-function pickTheme(el) {
-  document.querySelectorAll(".theme").forEach(function(t){ t.classList.remove("on"); });
-  el.classList.add("on");
-  curTheme = el.getAttribute("data-t");
-}
 
 function d2n(s) {
   var m = String(s).match(/(\d{4})[\/.\-年](\d{1,2})[\/.\-日]?(\d{0,2})/);
@@ -195,12 +195,34 @@ function fmt(n) {
 function fmtNum(v) {
   var n = parseFloat(v);
   if (isNaN(n)) return String(v);
-  var s = Math.abs(n) >= 1000 ? n.toLocaleString("en-US") : String(n);
-  return s;
+  return Math.abs(n) >= 1000 ? n.toLocaleString("en-US") : String(n);
 }
 function esc(s) { return String(s).replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function kpi(color, label, value) {
   return '<div class="kpi" style="background:' + color + '"><div class="v">' + value + '</div><div class="l">' + label + '</div></div>';
+}
+
+/* ===== 智能表头行检测：跳过合并大标题/空行 ===== */
+function findHeaderRow(rows) {
+  var best = 0, bestScore = -1;
+  var limit = Math.min(rows.length, 6);
+  for (var i = 0; i < limit; i++) {
+    var r = rows[i];
+    var nonEmpty = 0, hasDate = false, hasText = false, hasNum = 0;
+    for (var j = 0; j < r.length; j++) {
+      var v = String(r[j] === undefined ? "" : r[j]).trim();
+      if (!v) continue;
+      nonEmpty++;
+      if (d2n(v) !== null) hasDate = true;
+      if (/[a-zA-Z\u4e00-\u9fa5]/.test(v) && isNaN(parseFloat(v))) hasText = true;
+      if (!isNaN(parseFloat(v))) hasNum++;
+    }
+    if (!nonEmpty) continue;
+    var score = nonEmpty + (hasDate ? 3 : 0) + (hasText ? 2 : 0);
+    if (hasNum === nonEmpty) score -= 5;
+    if (score > bestScore) { bestScore = score; best = i; }
+  }
+  return best;
 }
 
 /* ===== 数据清洗 ===== */
@@ -257,12 +279,15 @@ document.getElementById("go").onclick = async function() {
     var wb = XLSX.read(buf);
     var ws = wb.Sheets[wb.SheetNames[0]];
     var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
-    if (rows.length < 2) { hint.textContent = "❌ 数据太少"; return; }
-    var header = rows[0].map(String);
-    var data = rows.slice(1).filter(function(r){ return r.some(function(c){ return String(c).trim() !== ""; }); });
-    if (!data.length) { hint.textContent = "❌ 没有数据行"; return; }
+    if (rows.length < 2) { hint.textContent = "😅 数据太少，检查一下表里有没有内容"; return; }
 
-    // ① 清洗：款号列拆出 商品编号 + 尺码明细
+    // ① 智能找真表头（跳过「XX公司报表」这类合并大标题和空行）
+    var hr = findHeaderRow(rows);
+    var header = rows[hr].map(String);
+    var data = rows.slice(hr + 1).filter(function(r){ return r.some(function(c){ return String(c).trim() !== ""; }); });
+    if (!data.length) { hint.textContent = "😅 没找到数据行，检查一下表里有没有数据"; return; }
+
+    // ② 清洗：款号列拆出 商品编号 + 尺码明细
     var skuCol = detectSkuCol(header, data);
     if (skuCol >= 0) {
       var skuIdx = skuCol + 1;
@@ -273,13 +298,13 @@ document.getElementById("go").onclick = async function() {
       header.splice(skuIdx, 0, "商品编号", "尺码明细");
     }
 
-    // ② 表头自动重命名（空名/默认名按内容猜中文名）
+    // ③ 表头自动重命名
     header = header.map(function(h, c){
       var keep = h && h.trim() !== "" && !/^列\d+$/.test(h.trim());
       return keep ? h.trim() : guessHeader(header, data, c);
     });
 
-    // ③④ 列质量：隐藏全空/垃圾列；核心列取前 6
+    // ④ 列质量：数值列识别 + 隐藏列 + 核心列
     var numCols = [];
     for (var c = 0; c < header.length; c++) {
       var nums = 0, tot = 0;
@@ -302,22 +327,20 @@ document.getElementById("go").onclick = async function() {
     coreOrder.sort(function(a, b){ return b.ratio - a.ratio; });
     var coreCols = coreOrder.slice(0, 6).map(function(x){ return x.c; }).sort(function(a, b){ return a - b; });
 
-    // 下拉填充
+    // ⑤ 下拉填充：分组=全列；统计=只数值列；时间=自动+全列
     var dimSel = document.getElementById("selDim");
     var valSel = document.getElementById("selVal");
     var timeSel = document.getElementById("selTime");
     var filterSel = document.getElementById("selFilter");
     dimSel.innerHTML = ""; valSel.innerHTML = ""; timeSel.innerHTML = "";
     header.forEach(function(h, i) { dimSel.add(new Option(h, i)); });
-    if (!numCols.length) { hint.textContent = "❌ 没找到数值列，表里得有一列纯数字"; return; }
+    if (!numCols.length) { hint.textContent = "😅 没找到数值列，表里得有一列纯数字（如「成本」「盈利」）"; return; }
     numCols.forEach(function(c){ valSel.add(new Option(header[c], String(c))); });
     timeSel.add(new Option("自动检测", "-1"));
     header.forEach(function(h, i) { timeSel.add(new Option(h, String(i))); });
-    // 智能默认：分组列=时间列（有的话），统计列=第一个数值列
     var autoTime = detectTimeCol(header, data);
     dimSel.value = String(autoTime >= 0 ? autoTime : 0);
     valSel.value = String(numCols[0]);
-    document.getElementById("hint").textContent = "已自动选好列 ✅ 直接点「一键生成」就行";
     var g0 = parseInt(dimSel.value);
     var uniq = [];
     data.forEach(function(r){
@@ -327,8 +350,9 @@ document.getElementById("go").onclick = async function() {
     filterSel.innerHTML = '<option value="">全部</option>';
     uniq.slice(0, 200).forEach(function(k){ filterSel.add(new Option(k, k)); });
     document.getElementById("colSel").style.display = "block";
+    hint.textContent = "已自动选好列 ✅ 直接点「一键生成」就行";
 
-    // 时间列
+    // ⑥ 时间列 + 缺日期自动取消趋势
     var timeCol = parseInt(timeSel.value);
     if (isNaN(timeCol) || timeCol < 0) timeCol = detectTimeCol(header, data);
     if (timeCol < 0 && document.getElementById("optLine").checked) {
@@ -336,7 +360,7 @@ document.getElementById("go").onclick = async function() {
       hint.textContent = "没找到日期列，趋势图已自动取消 ✅（想画就在高级设置里指定时间列）";
     }
 
-    // 过滤
+    // ⑦ 过滤
     var kw = document.getElementById("fSearch").value.trim().toLowerCase();
     var fv = document.getElementById("filterSel").value;
     var d1 = document.getElementById("fDate1").value.trim();
@@ -357,12 +381,13 @@ document.getElementById("go").onclick = async function() {
       }
       return true;
     });
-    if (!data2.length) { hint.textContent = "❌ 筛选后没有数据，放宽条件～"; return; }
+    if (!data2.length) { hint.textContent = "😅 筛选后没有数据，放宽条件试试～"; return; }
 
-    // 聚合
+    // ⑧ 聚合
     var groupIdx = parseInt(dimSel.value);
     var valIdx = parseInt(valSel.value);
-    if (isNaN(valIdx)) { hint.textContent = "❌ 请选一个「对哪列统计」"; return; }
+    if (isNaN(valIdx)) { hint.textContent = "请选择包含数字的列进行统计（如「成本」「盈利」）"; return; }
+    if (numCols.indexOf(valIdx) < 0) { hint.textContent = "请选择包含数字的列进行统计（如「成本」「盈利」），文字列算不了哦"; return; }
     var aggMode = document.getElementById("selAgg").value;
     var useMonth = document.getElementById("optMonth").checked;
     var agg = {}, order = [];
@@ -387,7 +412,7 @@ document.getElementById("go").onclick = async function() {
     }
     var mainCol = valIdx;
 
-    // 饼图"其他"占比
+    // ⑨ 饼图"其他"占比判断
     var pieSorted = dims.map(function(d, i){ return { name: d, value: vals[i] }; }).sort(function(a, b){ return b.value - a.value; });
     var P = 6, pieRest = 0;
     pieSorted.slice(P).forEach(function(x){ pieRest += x.value; });
@@ -407,7 +432,6 @@ document.getElementById("go").onclick = async function() {
     var board = document.getElementById("board");
     var dateStr = new Date().toLocaleDateString("zh-CN");
 
-    // 看板 HTML
     var html = '';
     var boardTitle = document.getElementById("fTitle").value.trim() || ("数据看板 · " + header[groupIdx]);
     html += '<div class="board-head" style="border-color:' + T.main + '"><div class="t" style="color:' + T.main + '">' + esc(boardTitle) + '</div><div class="d">' + dateStr + ' · 按「' + esc(header[groupIdx]) + '」分组 · 对「' + esc(metricName) + '」' + aggLabel + ' · 共 ' + data2.length + ' 条</div></div>';
@@ -433,7 +457,7 @@ document.getElementById("go").onclick = async function() {
     if (document.getElementById("optLine").checked && hasTime)
       html += '<div class="chart-box"><div class="ct">📈 变化趋势</div><div class="chart" id="cLine"></div></div>';
 
-    // ⑤ 明细表：默认核心 6 列，可展开全部
+    // ⑩ 明细表
     var showRows = data2.slice(0, 500);
     var rowNote = data2.length > 500 ? "（数据较多，表格展示前 500 行，完整数据点下方「下载完整数据」）" : "";
     html += '<div class="chart-box"><div class="ct">📋 数据明细（共 ' + data2.length + ' 行 · 核心列）</div><div class="scroll"><table class="dtable" id="dtbl"><thead><tr style="background:' + T.main + '"></tr></thead><tbody></tbody></table></div><div class="more">👆 上下滚动 ' + rowNote + '</div><button class="toggle-cols" id="tgCols">展开全部列</button></div>';
@@ -443,7 +467,6 @@ document.getElementById("go").onclick = async function() {
     fullHeader = header.slice();
     fullData = data2.map(function(r){ return r.slice(); });
 
-    // 明细表渲染函数（核心列 / 全部列切换）
     var showAllCols = false;
     function renderTable() {
       var cols = [];
@@ -451,6 +474,7 @@ document.getElementById("go").onclick = async function() {
       var useCols = showAllCols ? cols : coreCols.filter(function(c){ return !hiddenCols[c]; });
       var thead = document.querySelector("#dtbl thead tr");
       var tbody = document.querySelector("#dtbl tbody");
+      if (!thead || !tbody) return;
       var th = "";
       useCols.forEach(function(c){ th += '<th>' + esc(header[c]) + '</th>'; });
       thead.innerHTML = th;
@@ -476,7 +500,7 @@ document.getElementById("go").onclick = async function() {
       this.textContent = showAllCols ? "收起（只留核心列）" : "展开全部列";
     };
 
-    // 图表
+    // ⑪ 图表
     charts.forEach(function(c){ c.dispose(); });
     charts = [];
     var cBar = echarts.init(document.getElementById("cBar"));
@@ -511,7 +535,7 @@ document.getElementById("go").onclick = async function() {
     var note = skipPie && document.getElementById("optPie").checked ? "（占比太分散，饼图已自动省略）" : "";
     hint.textContent = "看板生成成功 ✅ " + note;
   } catch (e) {
-    hint.textContent = "❌ " + e.message;
+    hint.textContent = "😅 这张表解析有点吃力。试试：① 删掉大标题和空行，让表头在最前面 ② 确保至少一列是纯数字。还不行就把表发给 ds 看看";
   }
 };
 
