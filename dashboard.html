@@ -83,26 +83,29 @@
       <select id="selDim" class="ctl"></select>
       <label class="ctl-label">对哪列统计（数值）</label>
       <select id="selVal" class="ctl"></select>
-      <label class="ctl-label">统计方式</label>
-      <select id="selAgg" class="ctl">
-        <option value="sum">求和（总数）</option>
-        <option value="count">计数（有几条）</option>
-        <option value="avg">平均</option>
-      </select>
-      <label class="ctl-label">哪列是时间（趋势图 & 日期筛选用它）</label>
-      <select id="selTime" class="ctl"></select>
-      <label class="ctl-label">🔍 关键词搜索（可留空）</label>
-      <input id="fSearch" class="ctl" placeholder="如：M码 / 某款号">
-      <label class="ctl-label">分组内筛选（可留空=全部）</label>
-      <select id="selFilter" class="ctl"><option value="">全部</option></select>
-      <label class="ctl-label">📅 日期范围（对时间列生效，可留空）</label>
-      <div class="frow">
-        <input id="fDate1" class="ctl" placeholder="开始 如 2024/4/1">
-        <input id="fDate2" class="ctl" placeholder="结束 如 2024/4/30">
-      </div>
       <div style="font-size:13px;color:#555;margin-top:8px;line-height:2">
-        <label><input type="checkbox" id="optMonth"> 日期按月份合并（2024/4/2 → 2024年4月）</label><br>
+        <label><input type="checkbox" id="optMonth"> 日期按月份合并</label><br>
         <label><input type="checkbox" id="optSort"> 按数值从大到小排序</label>
+      </div>
+      <div id="advHead" style="margin-top:10px;padding:9px 12px;background:#f2f5fb;border-radius:10px;font-size:13px;color:#3b6fe0;cursor:pointer;user-select:none">⚙️ 高级设置（统计方式 / 时间列 / 搜索筛选）▾</div>
+      <div id="advBody" style="display:none">
+        <label class="ctl-label">统计方式</label>
+        <select id="selAgg" class="ctl">
+          <option value="sum">求和（总数）</option>
+          <option value="count">计数（有几条）</option>
+          <option value="avg">平均</option>
+        </select>
+        <label class="ctl-label">哪列是时间（趋势图 & 日期筛选用它）</label>
+        <select id="selTime" class="ctl"></select>
+        <label class="ctl-label">🔍 关键词搜索（可留空）</label>
+        <input id="fSearch" class="ctl" placeholder="如：M码 / 某款号">
+        <label class="ctl-label">分组内筛选（可留空=全部）</label>
+        <select id="selFilter" class="ctl"><option value="">全部</option></select>
+        <label class="ctl-label">📅 日期范围（对时间列生效，可留空）</label>
+        <div class="frow">
+          <input id="fDate1" class="ctl" placeholder="开始 如 2024/4/1">
+          <input id="fDate2" class="ctl" placeholder="结束 如 2024/4/30">
+        </div>
       </div>
     </div>
 
@@ -143,6 +146,12 @@ var curTheme = "blue";
 var charts = [];
 var fullHeader = null, fullData = null;
 
+document.getElementById("advHead").addEventListener("click", function() {
+  var b = document.getElementById("advBody");
+  var show = b.style.display === "none";
+  b.style.display = show ? "block" : "none";
+  this.textContent = show ? "⚙️ 高级设置 ▴" : "⚙️ 高级设置（统计方式 / 时间列 / 搜索筛选）▾";
+});
 function pickTheme(el) {
   document.querySelectorAll(".theme").forEach(function(t){ t.classList.remove("on"); });
   el.classList.add("on");
@@ -299,14 +308,16 @@ document.getElementById("go").onclick = async function() {
     var timeSel = document.getElementById("selTime");
     var filterSel = document.getElementById("selFilter");
     dimSel.innerHTML = ""; valSel.innerHTML = ""; timeSel.innerHTML = "";
-    header.forEach(function(h, i) {
-      dimSel.add(new Option(h, i));
-      valSel.add(new Option(h, i));
-    });
+    header.forEach(function(h, i) { dimSel.add(new Option(h, i)); });
+    if (!numCols.length) { hint.textContent = "❌ 没找到数值列，表里得有一列纯数字"; return; }
+    numCols.forEach(function(c){ valSel.add(new Option(header[c], String(c))); });
     timeSel.add(new Option("自动检测", "-1"));
     header.forEach(function(h, i) { timeSel.add(new Option(h, String(i))); });
-    dimSel.value = "0";
-    if (numCols.length) valSel.value = String(numCols[0]);
+    // 智能默认：分组列=时间列（有的话），统计列=第一个数值列
+    var autoTime = detectTimeCol(header, data);
+    dimSel.value = String(autoTime >= 0 ? autoTime : 0);
+    valSel.value = String(numCols[0]);
+    document.getElementById("hint").textContent = "已自动选好列 ✅ 直接点「一键生成」就行";
     var g0 = parseInt(dimSel.value);
     var uniq = [];
     data.forEach(function(r){
@@ -320,10 +331,9 @@ document.getElementById("go").onclick = async function() {
     // 时间列
     var timeCol = parseInt(timeSel.value);
     if (isNaN(timeCol) || timeCol < 0) timeCol = detectTimeCol(header, data);
-    var needLine = document.getElementById("optLine").checked;
-    if (timeCol < 0 && needLine) {
-      hint.textContent = "⚠️ 没找到日期列！请在上方「哪列是时间」里指定（不想画趋势就取消勾选）";
-      return;
+    if (timeCol < 0 && document.getElementById("optLine").checked) {
+      document.getElementById("optLine").checked = false;
+      hint.textContent = "没找到日期列，趋势图已自动取消 ✅（想画就在高级设置里指定时间列）";
     }
 
     // 过滤
