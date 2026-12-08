@@ -429,7 +429,7 @@ async function doGenerate() {
     var dimSel = document.getElementById("selDim");
     var valSel = document.getElementById("selVal");
     var timeSel = document.getElementById("selTime");
-    var filterSel = document.getElementById("selFilter");
+    var selFilter = document.getElementById("selFilter");
     if (dimSel.options.length === 0) {
       dimSel.innerHTML = ""; valSel.innerHTML = ""; timeSel.innerHTML = "";
       header.forEach(function(h, i) { dimSel.add(new Option(h, i)); });
@@ -447,9 +447,9 @@ async function doGenerate() {
       var k = String(r[g0] === undefined ? "" : r[g0]).trim();
       if (k && uniq.indexOf(k) < 0) uniq.push(k);
     });
-    if (filterSel.options.length <= 1) {
-      filterSel.innerHTML = '<option value="">全部</option>';
-      uniq.slice(0, 200).forEach(function(k){ filterSel.add(new Option(k, k)); });
+    if (selFilter.options.length <= 1) {
+      selFilter.innerHTML = '<option value="">全部</option>';
+      uniq.slice(0, 200).forEach(function(k){ selFilter.add(new Option(k, k)); });
     }
 
     // ⑥ 时间列 + 缺日期自动取消趋势
@@ -462,7 +462,7 @@ async function doGenerate() {
 
     // ⑦ 过滤
     var kw = document.getElementById("fSearch").value.trim().toLowerCase();
-    var fv = document.getElementById("filterSel").value;
+    var fv = document.getElementById("selFilter").value;
     var d1 = document.getElementById("fDate1").value.trim();
     var d2 = document.getElementById("fDate2").value.trim();
     var n1 = d1 ? d2n(d1) : null, n2 = d2 ? d2n(d2) : null;
