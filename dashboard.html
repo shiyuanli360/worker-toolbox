@@ -169,7 +169,9 @@ document.getElementById("go").onclick = async function() {
     html += '<div class="chart-box"><div class="ct">📊 ' + esc(header[mainCol]) + ' 对比</div><div class="chart" id="cBar"></div></div>';
     if (document.getElementById("optPie").checked)
       html += '<div class="chart-box"><div class="ct">🥧 占比分布（前 8 项）</div><div class="chart" id="cPie"></div></div>';
-    if (document.getElementById("optLine").checked)
+    var hasTime = isTimeDim(dims);
+    var skipLine = document.getElementById("optLine").checked && !hasTime;
+    if (document.getElementById("optLine").checked && hasTime)
       html += '<div class="chart-box"><div class="ct">📈 变化趋势</div><div class="chart" id="cLine"></div></div>';
     var showRows = data.slice(0, 500);
     var rowNote = data.length > 500 ? "（数据较多，表格展示前 500 行，完整数据点下方「下载完整数据」）" : "";
@@ -203,7 +205,7 @@ document.getElementById("go").onclick = async function() {
       charts.push(cPie);
     }
 
-    if (document.getElementById("optLine").checked) {
+    if (document.getElementById("optLine").checked && hasTime) {
       var cLine = echarts.init(document.getElementById("cLine"));
       cLine.setOption({ grid: { left: 8, right: 8, top: 26, bottom: 8, containLabel: true }, tooltip: { trigger: "axis" }, xAxis: { type: "category", data: topDims, axisLabel: { interval: 0, rotate: 24, fontSize: 10 } }, yAxis: { type: "value" }, series: [{ type: "line", data: topVals, smooth: true, areaStyle: { opacity: .12 }, itemStyle: { color: T.main }, lineStyle: { width: 3 } }] });
       charts.push(cLine);
@@ -211,7 +213,7 @@ document.getElementById("go").onclick = async function() {
 
     state.left -= 1; save(state);
     document.getElementById("left").textContent = state.left;
-    hint.textContent = "看板生成成功 ✅ 可导出长图";
+    hint.textContent = skipLine ? "看板生成成功 ✅（数据里没有时间列，趋势图已自动跳过）" : "看板生成成功 ✅ 可导出长图";
   } catch (e) {
     hint.textContent = "❌ " + e.message;
   }
@@ -219,6 +221,16 @@ document.getElementById("go").onclick = async function() {
 
 function kpi(color, label, value) {
   return '<div class="kpi" style="background:' + color + '"><div class="v">' + value + '</div><div class="l">' + label + '</div></div>';
+}
+function isTimeDim(dims) {
+  var joined = dims.slice(0, 10).join(" ");
+  if (/(年|月|日|周|季|期|week|month|year|date|Q[1-4])/i.test(joined)) return true;
+  var hit = 0;
+  dims.slice(0, 10).forEach(function(d) {
+    var s = String(d);
+    if (/^\d{4}[-/.年]/.test(s) || /^\d{1,2}月/.test(s) || /^Q[1-4]/.test(s)) hit++;
+  });
+  return hit >= 2;
 }
 function fmt(n) {
   if (Math.abs(n) >= 10000) return (n / 10000).toFixed(1) + "万";
