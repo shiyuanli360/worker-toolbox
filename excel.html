@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📊 Excel 批量处理工具</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: linear-gradient(135deg, #e0f7fa, #b2ebf2); min-height: 100vh; display: flex; align-items: center; justify-content: center; margin: 0; padding: 12px; }
+  .card { background: #fff; border-radius: 20px; padding: 28px 24px; width: min(460px, 100%); box-shadow: 0 10px 40px rgba(0,0,0,.12); text-align: center; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  .sub { color: #999; font-size: 13px; margin-bottom: 18px; }
+  input[type=text] { width: 78%; padding: 12px; border: 2px solid #eee; border-radius: 12px; font-size: 15px; text-align: center; outline: none; }
+  input[type=text]:focus { border-color: #26a69a; }
+  button { margin-top: 10px; padding: 12px 28px; border: none; border-radius: 999px; background: #26a69a; color: #fff; font-size: 16px; cursor: pointer; transition: transform .1s; }
+  button:active { transform: scale(.95); }
+  button.big { width: 100%; font-size: 17px; }
+  .quota { margin: 14px 0 6px; color: #555; font-size: 14px; }
+  .quota b { color: #26a69a; font-size: 18px; }
+  .drop { border: 2px dashed #ccc; border-radius: 14px; padding: 22px 12px; margin: 12px 0; color: #888; font-size: 14px; cursor: pointer; background: #fafafa; }
+  .drop:hover { border-color: #26a69a; }
+  .opts { text-align: left; margin: 10px 4px; font-size: 14px; color: #555; display: flex; gap: 16px; justify-content: center; }
+  .stat { margin: 12px 0; font-size: 14px; color: #333; background: #f0fdfa; border-radius: 12px; padding: 12px; line-height: 1.7; min-height: 20px; text-align: left; }
+  .hint { color: #999; font-size: 12px; margin-top: 8px; min-height: 16px; }
+</style>
+</head>
+<body><div style="max-width:460px;margin:0 auto;padding:6px 0"><a href="index.html" style="color:#667eea;text-decoration:none;font-size:13px">← 工具箱</a></div>
+<div class="card">
+  <h1>📊 Excel 批量处理</h1>
+  <div class="sub">演示版 · 激活码解锁 · 每处理一批扣 1 次</div>
+
+  <div id="lockArea">
+    <input type="text" id="code" placeholder="输入激活码，如 LAODA100">
+    <br><button id="unlock">🔓 解锁</button>
+  </div>
+
+  <div id="mainArea" style="display:none">
+    <div class="quota">剩余次数：<b id="left">0</b></div>
+    <div class="drop" id="dropBox">
+      📁 点这里选文件（可多选）
+      <br><span style="font-size:12px">支持 .xlsx / .csv，合并成一个表</span>
+      <input type="file" id="files" multiple accept=".xlsx,.xls,.csv" style="display:none">
+    </div>
+    <div id="fileNames" style="font-size:13px;color:#555"></div>
+    <div class="opts">
+      <label><input type="checkbox" id="optDedup" checked> 去重</label>
+      <label><input type="checkbox" id="optFill" checked> 空值补「无」</label>
+    </div>
+    <button id="go" class="big">🚀 开始处理（扣 1 次）</button>
+    <div class="stat" id="stat">等待处理…</div>
+    <button id="dl" class="big" style="display:none;background:#ff8f00">⬇️ 下载处理结果</button>
+  </div>
+
+  <div class="hint" id="hint"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+var CODES = { "LAODA100": 100, "TEST10": 10 };
+var KEY = "toolbox_v1";
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e) { return {}; } }
+function save(s) { localStorage.setItem(KEY, JSON.stringify(s)); }
+var state = load();
+var resultData = null;
+
+function render() {
+  if (state.left > 0) {
+    document.getElementById("lockArea").style.display = "none";
+    document.getElementById("mainArea").style.display = "block";
+    document.getElementById("left").textContent = state.left;
+  } else {
+    document.getElementById("lockArea").style.display = "block";
+    document.getElementById("mainArea").style.display = "none";
+    document.getElementById("hint").textContent = (state.left === 0) ? "💧 次数用完啦，找 ds 续费继续用～" : "";
+  }
+}
+
+document.getElementById("unlock").onclick = function() {
+  var c = document.getElementById("code").value.trim();
+  if (CODES[c]) {
+    state.left = CODES[c];
+    save(state); render();
+    document.getElementById("hint").textContent = "解锁成功 ✅ 剩余 " + state.left + " 次";
+  } else {
+    document.getElementById("hint").textContent = "激活码不对哦，再试试～";
+  }
+};
+
+document.getElementById("dropBox").onclick = function() {
+  document.getElementById("files").click();
+};
+document.getElementById("files").onchange = function() {
+  var names = [];
+  for (var i = 0; i < this.files.length; i++) names.push(this.files[i].name);
+  document.getElementById("fileNames").textContent = "已选 " + this.files.length + " 个文件：" + names.join("、");
+};
+
+document.getElementById("go").onclick = async function() {
+  if (state.left <= 0) { render(); return; }
+  var files = document.getElementById("files").files;
+  if (!files.length) { document.getElementById("hint").textContent = "先选文件再处理哦～"; return; }
+  var stat = document.getElementById("stat");
+  stat.textContent = "处理中…";
+  document.getElementById("hint").textContent = "";
+  try {
+    var all = [], header = null;
+    for (var i = 0; i < files.length; i++) {
+      var buf = await files[i].arrayBuffer();
+      var wb = XLSX.read(buf);
+      var ws = wb.Sheets[wb.SheetNames[0]];
+      var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+      if (!rows.length) continue;
+      var h = rows[0].map(String).join("|");
+      if (header === null) { header = rows[0].map(String); all = all.concat(rows.slice(1)); }
+      else if (h === header.join("|")) { all = all.concat(rows.slice(1)); }
+      else throw new Error("表头不一致：" + files[i].name);
+    }
+    if (header === null || !all.length) { stat.textContent = "没读到数据，检查文件"; return; }
+    var origLen = all.length;
+    var deduped = 0;
+    if (document.getElementById("optDedup").checked) {
+      var seen = new Set(), clean = [];
+      for (var r = 0; r < all.length; r++) {
+        var k = all[r].join("\u0001");
+        if (seen.has(k)) deduped++;
+        else { seen.add(k); clean.push(all[r]); }
+      }
+      all = clean;
+    }
+    var filled = 0;
+    if (document.getElementById("optFill").checked) {
+      all = all.map(function(row) {
+        return row.map(function(c) {
+          if (String(c).trim() === "") { filled++; return "无"; }
+          return c;
+        });
+      });
+    }
+    resultData = [header].concat(all);
+    stat.innerHTML = "✅ 合并 " + files.length + " 个文件<br>原始 " + origLen + " 行 → 去重 " + deduped + " 行 → 补空 " + filled + " 个<br>最终 <b>" + all.length + "</b> 行，可下载";
+    document.getElementById("dl").style.display = "block";
+    state.left -= 1; save(state); render();
+    if (state.left === 0) document.getElementById("hint").textContent = "💧 次数用完啦，找 ds 续费继续用～";
+  } catch (e) {
+    stat.textContent = "❌ " + e.message;
+  }
+};
+
+document.getElementById("dl").onclick = function() {
+  if (!resultData) return;
+  var ws = XLSX.utils.aoa_to_sheet(resultData);
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "处理结果");
+  XLSX.writeFile(wb, "处理结果.xlsx");
+};
+
+render();
+</script>
+</body>
+</html>
