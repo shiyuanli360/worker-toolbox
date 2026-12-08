@@ -200,6 +200,7 @@ function parseNum(v) {
   var s = String(v).trim();
   if (!s) return NaN;
   s = s.replace(/[０-９．，]/g, function(ch){ return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); });
+  if (/^\d{4}[\/.\-]\d{1,2}/.test(s)) return NaN;
   if (/^\([\d.,]+\)$/.test(s)) s = "-" + s.replace(/[()]/g, "");
   if (s.indexOf("%") >= 0) { var p = parseFloat(s.replace(/[%％]/g, "")); return isNaN(p) ? NaN : p; }
   var wan = s.match(/^(-?[\d.,]+)\s*万/); if (wan) { var w = parseFloat(wan[1].replace(/,/g, "")); return isNaN(w) ? NaN : w * 10000; }
