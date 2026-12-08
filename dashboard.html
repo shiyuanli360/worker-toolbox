@@ -245,17 +245,43 @@ document.getElementById("go").onclick = async function() {
     // 图表
     charts.forEach(function(c){ c.dispose(); });
     charts = [];
-    var topDims = dims.slice(0, 20), topVals = vals.slice(0, 20);
-    var colorArr = T.grad;
-
+    // 对比图：横向条形，Top 10 + 其他合并，柱端标数值
+    var sortedIdx = dims.map(function(_, i){ return i; }).sort(function(a, b){ return vals[b] - vals[a]; });
+    var N = 10;
+    var barData = [];
+    sortedIdx.forEach(function(i, rank){
+      if (rank < N) barData.push({ value: vals[i], itemStyle: { color: T.main } });
+    });
+    var restSum = 0, restCnt = 0;
+    sortedIdx.forEach(function(i, rank){ if (rank >= N) { restSum += vals[i]; restCnt++; } });
+    var barNames = dims.map(function(_, i){ return i; });
+    var useNames = sortedIdx.slice(0, N).map(function(i){ return dims[i]; });
+    if (restCnt) { useNames.push("其他（" + restCnt + " 项）"); barData.push({ value: Math.round(restSum * 100) / 100, itemStyle: { color: "#c8c8c8" } }); }
     var cBar = echarts.init(document.getElementById("cBar"));
-    cBar.setOption({ grid: { left: 8, right: 8, top: 26, bottom: 8, containLabel: true }, tooltip: {}, xAxis: { type: "category", data: topDims, axisLabel: { interval: 0, rotate: 24, fontSize: 10 } }, yAxis: { type: "value" }, series: [{ type: "bar", data: topVals, itemStyle: { color: T.main, borderRadius: [5,5,0,0] }, barMaxWidth: 26 }] });
+    cBar.setOption({
+      grid: { left: 6, right: 52, top: 10, bottom: 6, containLabel: true },
+      tooltip: {},
+      xAxis: { type: "value", axisLabel: { fontSize: 10 } },
+      yAxis: { type: "category", data: useNames, inverse: true, axisLabel: { fontSize: 11, formatter: function(v){ return v.length > 13 ? v.slice(0, 12) + "…" : v; } } },
+      series: [{ type: "bar", data: barData, barMaxWidth: 16, itemStyle: { borderRadius: [0, 5, 5, 0] }, label: { show: true, position: "right", fontSize: 10, color: "#666" } }]
+    });
     charts.push(cBar);
 
     if (document.getElementById("optPie").checked) {
-      var pieData = dims.map(function(d, i){ return { name: d, value: vals[i] }; }).sort(function(a,b){ return b.value - a.value; }).slice(0, 8);
+      var pieSorted = dims.map(function(d, i){ return { name: d, value: vals[i] }; }).sort(function(a, b){ return b.value - a.value; });
+      var P = 6;
+      var pieData = pieSorted.slice(0, P);
+      var pieRest = 0;
+      pieSorted.slice(P).forEach(function(x){ pieRest += x.value; });
+      if (pieRest > 0) pieData.push({ name: "其他", value: Math.round(pieRest * 100) / 100 });
+      var totalSum = vals.reduce(function(a, b){ return a + b; }, 0);
       var cPie = echarts.init(document.getElementById("cPie"));
-      cPie.setOption({ tooltip: { trigger: "item" }, legend: { bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10 } }, series: [{ type: "pie", radius: ["32%", "62%"], center: ["50%", "44%"], data: pieData, label: { fontSize: 10 }, color: colorArr }] });
+      cPie.setOption({
+        tooltip: { trigger: "item", formatter: "{b}: {c} ({d}%)" },
+        legend: { bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+        title: { text: fmt(totalSum), subtext: "合计", left: "center", top: "34%", textStyle: { fontSize: 22, fontWeight: "bold", color: T.main }, subtextStyle: { fontSize: 11, color: "#999" } },
+        series: [{ type: "pie", radius: ["46%", "68%"], center: ["50%", "42%"], data: pieData, label: { fontSize: 10, formatter: "{b} {d}%" }, itemStyle: { borderColor: "#fff", borderWidth: 2 }, color: T.grad.concat(["#c8c8c8"]) }]
+      });
       charts.push(cPie);
     }
 
