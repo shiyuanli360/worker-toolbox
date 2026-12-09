@@ -335,7 +335,7 @@ async function doGenerate() {
       for (var i = 0; i < Math.min(rowsT.length, 10); i++) {
         if (rowsT[i].some(function(c){ return String(c).trim() !== ""; })) nz++;
       }
-      if (nz >= 1) validSheets.push(name);
+      if (nz >= 2) validSheets.push(name);
     });
     var fileTag = f.name + "_" + f.size + "_" + f.lastModified;
     if (sheetSel.__file !== fileTag) {
@@ -596,19 +596,24 @@ async function doGenerate() {
       try {
         var zip = await JSZip.loadAsync(buf);
         var zkeys = Object.keys(zip.files);
-        var rid2media = {};
+        // rid 按 drawing 分表（不同 rels 文件的 rId 会重复，不能混在一个表里）
+        var drawingRels = {};
         var relTasks = [];
         zkeys.forEach(function(n) {
-          if (/^xl\/drawings\/_rels\/.*\.rels$/.test(n) && !zip.files[n].dir) {
+          var mN = n.match(/^xl\/drawings\/_rels\/drawing(\d+)\.xml\.rels$/);
+          if (mN && !zip.files[n].dir) {
+            var dName = "xl/drawings/drawing" + mN[1] + ".xml";
             relTasks.push(zip.files[n].async("string").then(function(xml) {
               var re = /Id="([^"]+)"[^>]*Target="([^"]+)"/g, m;
+              var map = {};
               while ((m = re.exec(xml)) !== null) {
                 var t = m[2];
                 if (t.indexOf("../") === 0) t = "xl/" + t.slice(3);
                 else if (t.indexOf("/xl/") === 0) t = t.slice(1);
                 else if (t.indexOf("xl/") !== 0) t = "xl/" + t;
-                rid2media[m[1]] = t;
+                map[m[1]] = t;
               }
+              drawingRels[dName] = map;
             }).catch(function(){}));
           }
         });
@@ -638,13 +643,14 @@ async function doGenerate() {
         var drawTasks = [];
         drawPaths.forEach(function(dp){
           if (!zip.files[dp] || zip.files[dp].dir) return;
+          var localRid = drawingRels[dp] || {};
           drawTasks.push(zip.files[dp].async("string").then(function(xml) {
             var blocks = xml.split(/<xdr:(?:twoCellAnchor|oneCellAnchor)>/);
             for (var b = 1; b < blocks.length; b++) {
               var blk = blocks[b].split(/<\/xdr:(?:twoCellAnchor|oneCellAnchor)>/)[0];
               var rm = blk.match(/<xdr:row>(\d+)<\/xdr:row>/);
               var em = blk.match(/r:embed="([^"]+)"/);
-              if (rm && em && rid2media[em[1]]) mediaRow[rid2media[em[1]]] = parseInt(rm[1], 10);
+              if (rm && em && localRid[em[1]]) mediaRow[localRid[em[1]]] = parseInt(rm[1], 10);
             }
           }).catch(function(){}));
         });
