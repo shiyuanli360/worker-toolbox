@@ -645,12 +645,12 @@ async function doGenerate() {
           if (!zip.files[dp] || zip.files[dp].dir) return;
           var localRid = drawingRels[dp] || {};
           drawTasks.push(zip.files[dp].async("string").then(function(xml) {
-            var blocks = xml.split(/<xdr:(?:twoCellAnchor|oneCellAnchor)>/);
+            var blocks = xml.split(/<xdr:(?:twoCellAnchor|oneCellAnchor|absoluteAnchor)>/);
             for (var b = 1; b < blocks.length; b++) {
-              var blk = blocks[b].split(/<\/xdr:(?:twoCellAnchor|oneCellAnchor)>/)[0];
+              var blk = blocks[b].split(/<\/xdr:(?:twoCellAnchor|oneCellAnchor|absoluteAnchor)>/)[0];
               var rm = blk.match(/<xdr:row>(\d+)<\/xdr:row>/);
               var em = blk.match(/r:embed="([^"]+)"/);
-              if (rm && em && localRid[em[1]]) mediaRow[localRid[em[1]]] = parseInt(rm[1], 10);
+              if (em && localRid[em[1]]) mediaRow[localRid[em[1]]] = rm ? parseInt(rm[1], 10) : -1;
             }
           }).catch(function(){}));
         });
