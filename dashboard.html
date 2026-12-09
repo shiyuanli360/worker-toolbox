@@ -52,6 +52,12 @@
   .dtable tr:last-child td { border-bottom: none; }
   .more { font-size: 11px; color: #999; text-align: center; padding: 8px 0 2px; }
   .toggle-cols { display: block; margin: 6px auto 2px; padding: 7px 16px; border: none; border-radius: 999px; background: #eef4ff; color: #3b6fe0; font-size: 12px; cursor: pointer; }
+  .img-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; }
+  .img-item { width: 76px; cursor: pointer; }
+  .img-item img { width: 76px; height: 76px; object-fit: cover; border-radius: 8px; display: block; background: #eee; }
+  .img-cap { font-size: 10px; color: #888; text-align: center; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #lb { position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 99; display: none; align-items: center; justify-content: center; cursor: zoom-out; }
+  #lb img { max-width: 92%; max-height: 88%; border-radius: 8px; }
 </style>
 </head>
 <body>
@@ -128,7 +134,10 @@
   </div>
 </div>
 
+<div id="lb"><img id="lbImg" alt=""></div>
+
 <script src="libs/xlsx.full.min.js"></script>
+<script src="libs/jszip.min.js"></script>
 <script src="libs/echarts.min.js"></script>
 <script src="libs/html2canvas.min.js"></script>
 <script>
@@ -242,8 +251,8 @@ function findHeaderRow(rows) {
       if (!isNaN(parseFloat(v))) hasNum++;
     }
     if (!nonEmpty) continue;
-    var score = nonEmpty + (hasDate ? 3 : 0) + (hasText ? 2 : 0);
-    if (hasNum === nonEmpty) score -= 5;
+    var score = nonEmpty + (hasText ? 3 : 0) - (hasDate ? 4 : 0);
+    if (hasNum === nonEmpty) score -= 2;
     if (score > bestScore) { bestScore = score; best = i; }
   }
   return best;
@@ -558,6 +567,78 @@ async function doGenerate() {
     if (document.getElementById("optLine").checked && hasTime)
       html += '<div class="chart-box"><div class="ct">📈 变化趋势</div><div class="chart" id="cLine"></div></div>';
 
+
+    // 🖼️ 提取表格内嵌图片（xlsx 的 media + drawing 锚点，CSV 无图）
+    var imgs = [];
+    var _lb = document.getElementById("lb");
+    if (_lb) _lb.style.display = "none";
+    if (window._imgUrls) { window._imgUrls.forEach(function(u){ try { URL.revokeObjectURL(u); } catch(e){} }); window._imgUrls = []; }
+    if (f.name.toLowerCase().indexOf(".csv") < 0 && typeof JSZip !== "undefined") {
+      try {
+        var zip = await JSZip.loadAsync(buf);
+        var zkeys = Object.keys(zip.files);
+        var rid2media = {};
+        var relTasks = [];
+        zkeys.forEach(function(n) {
+          if (/^xl\/drawings\/_rels\/.*\.rels$/.test(n) && !zip.files[n].dir) {
+            relTasks.push(zip.files[n].async("string").then(function(xml) {
+              var re = /Id="([^"]+)"[^>]*Target="([^"]+)"/g, m;
+              while ((m = re.exec(xml)) !== null) {
+                var t = m[2];
+                if (t.indexOf("../") === 0) t = "xl/" + t.slice(3);
+                else if (t.indexOf("/xl/") === 0) t = t.slice(1);
+                else if (t.indexOf("xl/") !== 0) t = "xl/" + t;
+                rid2media[m[1]] = t;
+              }
+            }).catch(function(){}));
+          }
+        });
+        await Promise.all(relTasks);
+        var mediaRow = {};
+        var drawTasks = [];
+        zkeys.forEach(function(n) {
+          if (/^xl\/drawings\/drawing\d+\.xml$/.test(n) && !zip.files[n].dir) {
+            drawTasks.push(zip.files[n].async("string").then(function(xml) {
+              var blocks = xml.split(/<xdr:(?:twoCellAnchor|oneCellAnchor)>/);
+              for (var b = 1; b < blocks.length; b++) {
+                var blk = blocks[b].split(/<\/xdr:(?:twoCellAnchor|oneCellAnchor)>/)[0];
+                var rm = blk.match(/<xdr:row>(\d+)<\/xdr:row>/);
+                var em = blk.match(/r:embed="([^"]+)"/);
+                if (rm && em && rid2media[em[1]]) mediaRow[rid2media[em[1]]] = parseInt(rm[1], 10);
+              }
+            }).catch(function(){}));
+          }
+        });
+        await Promise.all(drawTasks);
+        var mediaFiles = zkeys.filter(function(n){ return /^xl\/media\//.test(n) && !zip.files[n].dir; });
+        for (var mi = 0; mi < mediaFiles.length; mi++) {
+          var mf = mediaFiles[mi];
+          var blob = await zip.files[mf].async("blob");
+          if (!blob || blob.size === 0) continue;
+          var u = URL.createObjectURL(blob);
+          window._imgUrls = window._imgUrls || [];
+          window._imgUrls.push(u);
+          imgs.push({ url: u, row: (mediaRow[mf] !== undefined ? mediaRow[mf] : -1) });
+        }
+      } catch(e) { /* 无图或不支持就静默跳过 */ }
+    }
+
+    if (imgs.length) {
+      html += '<div class="chart-box"><div class="ct">🖼️ 表格图片（' + imgs.length + ' 张，点击放大）</div><div class="img-grid">';
+      imgs.forEach(function(im, ii){
+        var cap = "图" + (ii + 1);
+        var dIdx = im.row - hr - 1;
+        if (dIdx >= 0 && dIdx < data2.length && String(data2[dIdx][groupIdx]).trim()) {
+          cap += " · " + String(data2[dIdx][groupIdx]).trim();
+        } else if (im.row >= 0) {
+          cap += " · 第" + (im.row + 1) + "行";
+        }
+        html += '<div class="img-item" onclick="openImg(' + ii + ')"><img src="' + im.url + '" loading="lazy" alt=""><div class="img-cap">' + esc(cap) + '</div></div>';
+      });
+      html += '</div></div>';
+    }
+    window._imgs = imgs;
+
     // ⑩ 明细表
     var showRows = data2.slice(0, 500);
     var rowNote = data2.length > 500 ? "（数据较多，表格展示前 500 行，完整数据点下方「下载完整数据」）" : "";
@@ -704,6 +785,14 @@ document.getElementById("shot").onclick = function() {
     document.getElementById("hint").textContent = "长图已生成 ✅ 长按保存";
   });
 };
+
+function openImg(i) {
+  var im = window._imgs && window._imgs[i];
+  if (!im) return;
+  document.getElementById("lbImg").src = im.url;
+  document.getElementById("lb").style.display = "flex";
+}
+document.getElementById("lb").onclick = function() { this.style.display = "none"; };
 </script>
 </body>
 </html>
