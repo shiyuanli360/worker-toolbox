@@ -226,7 +226,6 @@ function excelDateToStr(n) {
 }
 function fmtNum(v) {
   var n = parseNum(v);
-  var n = parseFloat(v);
   if (isNaN(n)) return String(v);
   return Math.abs(n) >= 1000 ? n.toLocaleString("en-US") : String(n);
 }
@@ -623,6 +622,7 @@ async function doGenerate() {
       } catch(e) { /* 无图或不支持就静默跳过 */ }
     }
 
+    var IMG_SHOW = 50;
     if (imgs.length) {
       html += '<div class="chart-box"><div class="ct">🖼️ 表格图片（' + imgs.length + ' 张，点击放大）</div><div class="img-grid">';
       imgs.forEach(function(im, ii){
@@ -633,8 +633,15 @@ async function doGenerate() {
         } else if (im.row >= 0) {
           cap += " · 第" + (im.row + 1) + "行";
         }
-        html += '<div class="img-item" onclick="openImg(' + ii + ')"><img src="' + im.url + '" loading="lazy" alt=""><div class="img-cap">' + esc(cap) + '</div></div>';
+        im.cap = cap;
+        if (ii < IMG_SHOW) {
+          html += '<div class="img-item" onclick="openImg(' + ii + ')"><img src="' + im.url + '" loading="lazy" alt=""><div class="img-cap">' + esc(cap) + '</div></div>';
+        }
       });
+      if (imgs.length > IMG_SHOW) {
+        html += '<div class="more" id="imgMore">…还有 ' + (imgs.length - IMG_SHOW) + ' 张未显示</div>';
+        html += '<button class="toggle-cols" onclick="expandImgs(this)">展开全部图片</button>';
+      }
       html += '</div></div>';
     }
     window._imgs = imgs;
@@ -793,6 +800,21 @@ function openImg(i) {
   document.getElementById("lb").style.display = "flex";
 }
 document.getElementById("lb").onclick = function() { this.style.display = "none"; };
+
+function expandImgs(btn) {
+  var imgs = window._imgs || [];
+  var box = btn.parentNode;
+  var grid = box.querySelector(".img-grid");
+  if (!grid) return;
+  var h = "";
+  imgs.forEach(function(im, ii){
+    h += '<div class="img-item" onclick="openImg(' + ii + ')"><img src="' + im.url + '" loading="lazy" alt=""><div class="img-cap">' + esc(im.cap || ("图" + (ii + 1))) + '</div></div>';
+  });
+  grid.innerHTML = h;
+  var more = document.getElementById("imgMore");
+  if (more) more.remove();
+  btn.remove();
+}
 </script>
 </body>
 </html>
