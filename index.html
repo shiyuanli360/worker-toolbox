@@ -10,17 +10,46 @@
   header { color: #fff; text-align: center; margin: 28px 0 18px; }
   header h1 { margin: 0 0 6px; font-size: 28px; }
   header .sub { font-size: 13px; opacity: .88; line-height: 1.7; }
-  .topbar { background: #fff; border-radius: 16px; padding: 14px 16px; display: flex; gap: 8px; align-items: center; margin-bottom: 16px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+  .topbar { background: #fff; border-radius: 16px; padding: 14px 16px; display: flex; gap: 8px; align-items: center; margin-bottom: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
   .topbar input { flex: 1; padding: 10px; border: 2px solid #eee; border-radius: 10px; font-size: 14px; outline: none; text-align: center; }
   .topbar input:focus { border-color: #3b6fe0; }
   .topbar button { padding: 10px 16px; border: none; border-radius: 10px; background: #3b6fe0; color: #fff; font-size: 14px; cursor: pointer; white-space: nowrap; }
-  .quota { color: #333; font-size: 13px; text-align: center; margin-bottom: 16px; }
+  .quota { color: #333; font-size: 13px; text-align: center; margin-bottom: 14px; }
   .quota b { color: #3b6fe0; font-size: 16px; }
-  a.card { background: #fff; border-radius: 18px; padding: 30px 18px; text-decoration: none; color: #333; box-shadow: 0 6px 24px rgba(0,0,0,.14); transition: transform .12s; display: block; text-align: center; }
+  a.card { background: #fff; border-radius: 18px; padding: 22px 18px; text-decoration: none; color: #333; box-shadow: 0 6px 24px rgba(0,0,0,.14); transition: transform .12s; display: block; text-align: center; margin-bottom: 18px; }
   a.card:active { transform: scale(.96); }
-  a.card .icon { font-size: 46px; }
-  a.card .name { font-size: 20px; font-weight: 700; margin: 10px 0 6px; }
+  a.card .icon { font-size: 36px; }
+  a.card .name { font-size: 19px; font-weight: 700; margin: 8px 0 4px; }
   a.card .desc { font-size: 13px; color: #888; line-height: 1.7; }
+
+  /* ===== 流程动画区 ===== */
+  .sec-title { color: #fff; text-align: center; font-size: 17px; font-weight: 700; margin: 22px 0 12px; }
+  .sec-title .sm { font-size: 12px; font-weight: 400; opacity: .85; margin-top: 3px; }
+  .steps { display: flex; flex-direction: column; gap: 10px; }
+  .step { background: rgba(255,255,255,.96); border-radius: 14px; padding: 13px 15px; display: flex; align-items: center; gap: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.10); opacity: 0; transform: translateY(24px); transition: opacity .55s ease, transform .55s ease; }
+  .step.on { opacity: 1; transform: translateY(0); }
+  .step .num { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg,#3b6fe0,#5b8cf0); color: #fff; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .step .txt { font-size: 14px; color: #333; }
+  .step .txt b { display: block; font-size: 15px; margin-bottom: 2px; }
+  .step .txt span { color: #888; font-size: 12px; line-height: 1.5; }
+
+  /* ===== 效果演示区 ===== */
+  .demo { background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 36px rgba(0,0,0,.18); margin-bottom: 18px; }
+  .demo-head { padding: 14px 16px 10px; border-bottom: 3px solid #3b6fe0; }
+  .demo-head .t { font-size: 17px; font-weight: 700; color: #3b6fe0; }
+  .demo-head .d { font-size: 11px; color: #999; margin-top: 3px; }
+  .demo-body { padding: 12px 14px 14px; }
+  .kpi-row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .kpi { flex: 1; min-width: 90px; border-radius: 12px; padding: 12px 8px; color: #fff; text-align: center; }
+  .kpi .v { font-size: 19px; font-weight: 700; }
+  .kpi .l { font-size: 11px; opacity: .92; margin-top: 2px; }
+  .chart-box { margin-bottom: 12px; border-radius: 12px; background: #fafbff; padding: 6px; }
+  .chart-box .ct { font-size: 12px; font-weight: 600; color: #556; padding: 3px 8px 0; }
+  .chart { width: 100%; height: 190px; }
+  .chart.tall { height: 220px; }
+  .demo-note { text-align: center; font-size: 11px; color: #999; margin-top: 2px; }
+  .btn-big { display: block; padding: 15px; border: none; border-radius: 999px; background: linear-gradient(90deg, #ff8f00, #ffa726); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; margin: 4px 0 26px; letter-spacing: 1px; box-shadow: 0 8px 24px rgba(255,143,0,.35); text-decoration: none; text-align: center; }
+  .btn-big:active { transform: scale(.98); }
   .hint { color: #fff; text-align: center; font-size: 12px; margin-top: 14px; min-height: 16px; opacity: .9; }
 </style>
 </head>
@@ -43,9 +72,39 @@
     <div class="desc">野表也能自动出图 · 一键导出长图</div>
   </a>
 
+  <div class="sec-title">怎么用？三步搞定<div class="sm">不用学，打开就会</div></div>
+  <div class="steps" id="stepsBox">
+    <div class="step"><div class="num">1</div><div class="txt"><b>📁 传表</b><span>Excel / CSV 直接拖进来，多乱的野表都行</span></div></div>
+    <div class="step"><div class="num">2</div><div class="txt"><b>🧹 自动清洗</b><span>找表头、拆款号、日期转正、去合计行，全自动</span></div></div>
+    <div class="step"><div class="num">3</div><div class="txt"><b>📊 3 秒出图</b><span>KPI + 图表 + 明细一键生成，长图直接发群交差</span></div></div>
+  </div>
+
+  <div class="sec-title">出来的效果长这样<div class="sm">下面这份就是用一份野表 3 秒生成的</div></div>
+  <div class="demo" id="demoBox">
+    <div class="demo-head">
+      <div class="t">📊 销售数据看板 · 示例</div>
+      <div class="d">2026/12/10 · 按「区域」分组 · 对「销售额」求和 · 共 1,248 条</div>
+    </div>
+    <div class="demo-body">
+      <div class="kpi-row">
+        <div class="kpi" style="background:#3b6fe0"><div class="v">1,248</div><div class="l">数据总量</div></div>
+        <div class="kpi" style="background:#5b8cf0"><div class="v">86.4万</div><div class="l">销售额总和</div></div>
+        <div class="kpi" style="background:#1e8e7e"><div class="v">18.2万</div><div class="l">销售额最大</div></div>
+        <div class="kpi" style="background:#ff8f00"><div class="v">14.4万</div><div class="l">销售额平均</div></div>
+      </div>
+      <div class="chart-box"><div class="ct">📊 销售额 Top 6</div><div class="chart" id="dBar"></div></div>
+      <div class="chart-box"><div class="ct">🥧 占比分布</div><div class="chart" id="dPie"></div></div>
+      <div class="chart-box"><div class="ct">📈 变化趋势</div><div class="chart tall" id="dLine"></div></div>
+      <div class="demo-note">👆 以上是效果演示（示例数据），传你自己的表出的是你的数</div>
+    </div>
+  </div>
+
+  <a class="btn-big" href="dashboard.html">🚀 开始做我的看板</a>
+
   <div class="hint" id="hint"></div>
 </div>
 
+<script src="libs/echarts.min.js"></script>
 <script>
 var CODES = { "LAODA100": 100, "TEST10": 10 };
 var KEY = "toolbox_v1";
@@ -66,6 +125,65 @@ document.getElementById("unlock").onclick = function() {
   }
 };
 render();
+
+/* ===== 流程动画：滚动进入视口依次亮起 ===== */
+(function() {
+  var box = document.getElementById("stepsBox");
+  if (!("IntersectionObserver" in window)) { return; }
+  var io = new IntersectionObserver(function(entries) {
+    entries.forEach(function(en) {
+      if (!en.isIntersecting) return;
+      var steps = en.target.querySelectorAll(".step");
+      steps.forEach(function(s, i) {
+        setTimeout(function() { s.classList.add("on"); }, i * 320);
+      });
+      io.unobserve(en.target);
+    });
+  }, { threshold: 0.2 });
+  io.observe(box);
+})();
+
+/* ===== 演示区图表（静态示例数据） ===== */
+(function() {
+  var names = ["广州", "深圳", "杭州", "北京", "上海", "成都"];
+  var vals = [18.2, 16.8, 14.4, 13.1, 12.5, 11.4];
+  var months = ["1月", "2月", "3月", "4月", "5月", "6月"];
+  var trend = [9.8, 12.6, 13.2, 15.1, 16.8, 18.2];
+  var charts = [];
+
+  var bar = echarts.init(document.getElementById("dBar"));
+  bar.setOption({
+    grid: { left: 6, right: 46, top: 8, bottom: 4, containLabel: true },
+    tooltip: {},
+    xAxis: { type: "value" },
+    yAxis: { type: "category", data: names, inverse: true, axisLabel: { fontSize: 11 } },
+    series: [{ type: "bar", data: vals, barMaxWidth: 15, itemStyle: { color: "#3b6fe0", borderRadius: [0, 5, 5, 0] }, label: { show: true, position: "right", fontSize: 10, color: "#666" } }]
+  });
+  charts.push(bar);
+
+  var pie = echarts.init(document.getElementById("dPie"));
+  pie.setOption({
+    tooltip: { trigger: "item", formatter: "{b}: {c}万 ({d}%)" },
+    legend: { bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+    title: { text: "86.4万", subtext: "合计", left: "center", top: "36%", textStyle: { fontSize: 20, fontWeight: "bold", color: "#3b6fe0" }, subtextStyle: { fontSize: 11, color: "#999" } },
+    series: [{ type: "pie", radius: ["46%", "68%"], center: ["50%", "44%"], data: names.map(function(n, i) { return { name: n, value: vals[i] }; }), label: { fontSize: 10, formatter: "{b} {d}%" }, itemStyle: { borderColor: "#fff", borderWidth: 2 }, color: ["#3b6fe0", "#5b8cf0", "#7ba4f5", "#9dbcf8", "#26a69a", "#ff8f00"] }]
+  });
+  charts.push(pie);
+
+  var line = echarts.init(document.getElementById("dLine"));
+  line.setOption({
+    grid: { left: 8, right: 8, top: 24, bottom: 6, containLabel: true },
+    tooltip: { trigger: "axis" },
+    xAxis: { type: "category", data: months, axisLabel: { fontSize: 10 } },
+    yAxis: { type: "value" },
+    series: [{ type: "line", data: trend, smooth: true, areaStyle: { opacity: .14 }, itemStyle: { color: "#3b6fe0" }, lineStyle: { width: 3 } }]
+  });
+  charts.push(line);
+
+  window.addEventListener("resize", function() {
+    charts.forEach(function(c) { c.resize(); });
+  });
+})();
 </script>
 </body>
 </html>
