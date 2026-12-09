@@ -214,6 +214,7 @@ function parseNum(v) {
   if (/^\([\d.,]+\)$/.test(s)) s = "-" + s.replace(/[()]/g, "");
   if (s.indexOf("%") >= 0) { var p = parseFloat(s.replace(/[%％]/g, "")); return isNaN(p) ? NaN : p; }
   var wan = s.match(/^(-?[\d.,]+)\s*万/); if (wan) { var w = parseFloat(wan[1].replace(/,/g, "")); return isNaN(w) ? NaN : w * 10000; }
+  var qian = s.match(/^(-?[\d.,]+)\s*千/); if (qian) { var q = parseFloat(qian[1].replace(/,/g, "")); return isNaN(q) ? NaN : q * 1000; }
   var yi = s.match(/^(-?[\d.,]+)\s*亿/); if (yi) { var y = parseFloat(yi[1].replace(/,/g, "")); return isNaN(y) ? NaN : y * 100000000; }
   s = s.replace(/[约¥￥$€元台件个只张]/g, "");
   var m2 = s.match(/^-?[\d.,]+/);
