@@ -656,9 +656,11 @@ async function doGenerate() {
         });
         await Promise.all(drawTasks);
         var mediaFiles = zkeys.filter(function(n){ return /^xl\/media\//.test(n) && !zip.files[n].dir; });
+        var hasRowInfo = false;
+        for (var mk in mediaRow) { hasRowInfo = true; break; }
         for (var mi = 0; mi < mediaFiles.length; mi++) {
           var mf = mediaFiles[mi];
-          if (!(mf in mediaRow)) continue;
+          if (hasRowInfo && !(mf in mediaRow)) continue;
           var blob = await zip.files[mf].async("blob");
           if (!blob || blob.size === 0) continue;
           var u = URL.createObjectURL(blob);
