@@ -627,7 +627,32 @@ async function doGenerate() {
     }
     if (document.getElementById("optLine").checked && hasTime) {
       var cLine = echarts.init(document.getElementById("cLine"));
-      cLine.setOption({ grid: { left: 8, right: 8, top: 26, bottom: 8, containLabel: true }, tooltip: { trigger: "axis" }, xAxis: { type: "category", data: dims, axisLabel: { interval: 0, rotate: 24, fontSize: 10 } }, yAxis: { type: "value" }, series: [{ type: "line", data: vals, smooth: true, areaStyle: { opacity: .12 }, itemStyle: { color: T.main }, lineStyle: { width: 3 } }] });
+      /* X 轴日期太长会密密麻麻 → 默认只显示首尾两个日期，中间靠缩放/悬停交互查看 */
+      function lineInterval(i) {
+        if (dims.length <= 10) return true;
+        return (i === 0 || i === dims.length - 1);
+      }
+      var lineGrid = { left: 8, right: 8, top: 26, bottom: 8, containLabel: true };
+      var lineOpt = {
+        grid: lineGrid,
+        tooltip: { trigger: "axis" },
+        xAxis: { type: "category", data: dims, axisLabel: { interval: lineInterval, fontSize: 10 } },
+        yAxis: { type: "value" },
+        series: [{ type: "line", data: vals, smooth: true, areaStyle: { opacity: .12 }, itemStyle: { color: T.main }, lineStyle: { width: 3 } }]
+      };
+      if (dims.length > 10) {
+        lineGrid.bottom = 30;
+        lineOpt.dataZoom = [
+          { type: "inside", xAxisIndex: 0 },
+          { type: "slider", xAxisIndex: 0, height: 14, bottom: 4, borderColor: "transparent", backgroundColor: "#eef2f9", fillerColor: "rgba(59,111,224,.18)", handleStyle: { color: T.main } }
+        ];
+      }
+      cLine.setOption(lineOpt);
+      cLine.on("datazoom", function() {
+        var dz = cLine.getOption().dataZoom[0];
+        var full = dz.start === 0 && dz.end === 100;
+        cLine.setOption({ xAxis: { axisLabel: { interval: full ? lineInterval : "auto" } } });
+      });
       charts.push(cLine);
     }
 
